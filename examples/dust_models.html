@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DustyCult · 2D and 3D dust models</title>
+  <title>DustyCult · Interactive examples</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -20,7 +20,9 @@
       --viz-series-1: light-dark(#176ace,#69afff);
       --viz-series-2: #f78032;
       --viz-series-4: #e14477;
-      --viz-series-5: #8658cb;
+      --viz-series-5: light-dark(#8658cb,#b297fa);
+      --viz-series-6: light-dark(#13826d,#54cfb3);
+      --muted-foreground: color-mix(in srgb,var(--foreground) 70%,var(--background));
     }
     body {
       margin: auto;
@@ -68,6 +70,12 @@
     .form-label { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:3px 8px; font-size:14px; }
     .form-range { grid-column:1/-1; width:100%; min-width:0; margin:0; cursor:pointer; }
     .text-small { font-size:13px; }
+    .text-muted { color:var(--muted-foreground); }
+    .tabular-nums { font-variant-numeric:tabular-nums; }
+    @media (max-width:600px) {
+      #models { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; }
+      #models button { padding-inline:3px; }
+    }
     .v-choice canvas { cursor:pointer; }
     #vol-mesh { cursor:grab; }
     #vol-mesh:active { cursor:grabbing; }
@@ -209,14 +217,67 @@
       #dc-volume .v-cam {grid-template-columns:minmax(0,1fr);}
       #dc-volume .v-family {gap:10px 5px;}
     }
+
+    /* Binary orbit */
+    #binary-orbit {container-type:inline-size; --dust:var(--viz-series-1); --hot:var(--viz-series-2); --lim:var(--viz-series-5); --flux:var(--viz-series-6)}
+    #binary-orbit .orbit-head {margin-bottom:12px}
+    #binary-orbit .orbit-head h2 {margin-bottom:4px}
+    #binary-orbit .orbit-row {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px 12px}
+    #binary-orbit .orbit-scenes {display:grid; grid-template-columns:1.12fr 1fr; gap:18px; margin-top:10px}
+    #binary-orbit .orbit-scene {min-width:0; display:flex; flex-direction:column}
+    #binary-orbit .orbit-scene>.orbit-row {min-height:34px}
+    #binary-orbit .orbit-map {width:100%; height:clamp(214px,32cqw,310px); display:block}
+    #binary-orbit .orbit-key {display:flex; align-items:center; gap:5px 14px; flex-wrap:wrap; margin:6px 0 12px}
+    #binary-orbit .orbit-key>span {display:inline-flex; align-items:center; gap:5px}
+    #binary-orbit .orbit-patch {display:inline-block; width:12px; height:10px; border-radius:2px}
+    #binary-orbit .orbit-cut {background:repeating-linear-gradient(135deg,var(--muted-foreground) 0 1px,transparent 1px 4px)}
+    #binary-orbit .orbit-mark {display:inline-block; width:18px; border-top:2px dashed var(--lim)}
+    #binary-orbit .orbit-play {display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px}
+    #binary-orbit .orbit-scrub {flex:1 1 160px; min-width:110px}
+    #binary-orbit .orbit-info {display:flex; gap:5px 15px; flex-wrap:wrap; margin:3px 0 7px}
+    #binary-orbit .orbit-track {margin:10px 0 2px}
+    #binary-orbit #orbit-history {display:block; width:100%; height:114px; touch-action:pan-y}
+    #binary-orbit .orbit-pane {margin-top:10px}
+    #binary-orbit .orbit-panes {margin-top:8px}
+    #binary-orbit .orbit-ctrl {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px 20px}
+    #binary-orbit .orbit-ctrl>div {min-width:0}
+    #binary-orbit .orbit-tabset {display:flex; flex-wrap:wrap; gap:5px}
+    #binary-orbit .orbit-read {font-weight:500; font-variant-numeric:tabular-nums}
+    #binary-orbit .orbit-ctrl .orbit-row {margin-block-end:2px}
+    #binary-orbit .orbit-swatch {display:inline-block; width:9px; height:9px; border-radius:50%; margin-inline-end:5px}
+    #binary-orbit .orbit-note {margin-top:7px}
+    #binary-orbit details {margin-top:12px}
+    #binary-orbit .orbit-comparison {margin-top:8px}
+    #binary-orbit .orbit-ink {color:var(--foreground); position:absolute; visibility:hidden; pointer-events:none}
+    @container (max-width:760px) {#binary-orbit .orbit-ctrl {grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 18px}}
+    @container (max-width:570px) {
+      #binary-orbit .orbit-scenes {grid-template-columns:minmax(0,1fr); gap:6px}
+      #binary-orbit .orbit-map {height:clamp(198px,61cqw,252px)}
+      #binary-orbit .orbit-scrub {order:3; flex-basis:100%}
+    }
+    @container (max-width:412px) {
+      #binary-orbit .orbit-ctrl {grid-template-columns:minmax(0,1fr)}
+      #binary-orbit .orbit-play {display:grid;grid-template-columns:auto 1fr;gap:6px 12px}
+      #binary-orbit .orbit-play #orbit-speedbox {grid-column:1;grid-row:2}
+      #binary-orbit .orbit-play .orbit-scrub {grid-column:2;grid-row:1 / span 2}
+      #binary-orbit .orbit-play .orbit-jumps {grid-column:1 / span 2}
+    }
+    #binary-orbit .form-label { grid-template-columns:minmax(0,1fr); }
+    #binary-orbit #orbit-history { cursor:crosshair; }
+    #binary-orbit summary { cursor:pointer; }
+    #binary-orbit .orbit-comparison { overflow-x:auto; }
+    #binary-orbit table { width:100%; border-collapse:collapse; text-align:left; }
+    #binary-orbit th, #binary-orbit td { padding:5px 8px; border-bottom:1px solid var(--border); }
+    #binary-orbit .text-end { text-align:right; }
   </style>
 </head>
 <body>
 <header>
   <h1>DustyCult</h1>
-  <div class="viz-row" id="models" role="group" aria-label="Dust models">
+  <div class="viz-row" id="models" role="group" aria-label="Interactive examples">
     <button type="button" aria-controls="dustycult-fields" aria-pressed="true">2D screens</button>
     <button type="button" aria-controls="dc-volume" aria-pressed="false">3D volumes</button>
+    <button type="button" aria-controls="binary-orbit" aria-pressed="false">Binary orbit</button>
   </div>
 </header>
 <main>
@@ -347,6 +408,106 @@
   <span id="vol-hue" class="sr-only" aria-hidden="true"></span>
   <span id="vol-result" aria-live="polite" class="sr-only"></span>
 </section>
+<section id="binary-orbit" aria-label="Binary orbit" hidden>
+  <div class="orbit-head">
+    <h2>Dust heating and survival through one binary orbit</h2>
+    <div class="text-small text-muted tabular-nums" id="orbit-meta"></div>
+  </div>
+  <div class="orbit-play">
+    <button type="button" class="btn btn-primary" id="orbit-play">Play</button>
+    <label class="orbit-scrub">
+      <span class="orbit-row text-small"><span>Time since periastron [yr]</span><span class="orbit-read" id="orbit-years"></span></span>
+      <input class="form-range" type="range" id="orbit-phase" min="0" max="1" value="0" step="0.0001" aria-label="Orbital phase">
+    </label>
+    <div class="orbit-jumps viz-row">
+      <button type="button" class="btn" id="orbit-peri">Periastron</button>
+      <button type="button" class="btn" id="orbit-apo">Apastron</button>
+    </div>
+    <div id="orbit-speedbox"><select class="form-select" id="orbit-speed" aria-label="Playback speed">
+      <option value="60">¼×</option><option value="30">½×</option><option value="15" selected>1×</option><option value="7.5">2×</option>
+    </select></div>
+  </div>
+  <div class="orbit-scenes">
+    <section class="orbit-scene">
+      <div class="orbit-row">
+        <div><select class="form-select" id="orbit-host" aria-label="Disk location">
+          <option value="two">Circumsecondary</option>
+          <option value="one">Circumprimary</option>
+          <option value="both">Circumbinary</option>
+        </select></div>
+        <span class="text-small tabular-nums" id="orbit-sep"></span>
+      </div>
+      <canvas id="orbit-plane" class="orbit-map" role="img" aria-label="Orbit viewed from above"></canvas>
+      <div class="text-small orbit-row"><span id="orbit-projection">Orbital plane</span><span class="orbit-read" id="orbit-lim"></span></div>
+    </section>
+    <section class="orbit-scene">
+      <div class="orbit-row">
+        <div><select class="form-select" id="orbit-view" aria-label="Detail view">
+          <option value="mass">Dust column</option>
+          <option value="heat">Temperature</option>
+          <option value="sky">Eclipse</option>
+        </select></div>
+        <span class="text-small orbit-read" id="orbit-amount"></span>
+      </div>
+      <canvas id="orbit-detail" class="orbit-map" role="img" aria-label="Enlarged disk"></canvas>
+      <div class="text-small orbit-row"><span id="orbit-geom"></span><span class="orbit-read" id="orbit-rim"></span></div>
+    </section>
+  </div>
+  <div class="orbit-key text-small">
+    <span><i class="orbit-patch" style="background:var(--dust)"></i>Surviving dust</span>
+    <span id="orbit-lost-key"><i class="orbit-patch" style="background:var(--hot)"></i>Sublimated</span>
+    <span id="orbit-cut-key"><i class="orbit-patch orbit-cut"></i><span id="orbit-cut-name">Gravity cut</span></span>
+    <span><i class="orbit-mark"></i><span id="orbit-limit-name">Tidal edge</span></span>
+    <span id="orbit-threshold-key"><i class="orbit-mark" style="border-color:var(--hot);border-top-style:solid"></i>Sublimation threshold</span>
+    <span>+ Barycenter</span>
+  </div>
+  <div id="orbit-message" class="text-small" hidden></div>
+  <div class="orbit-track orbit-row">
+    <div><select id="orbit-trace" class="form-select" aria-label="Measure across the orbit">
+      <option value="retained">Dust retained [%]</option>
+      <option value="flux">Primary flux [%]</option>
+      <option value="temp">Rim temperature [K]</option>
+      <option value="response">Rim survival [%]</option>
+      <option value="sep">Star separation [AU]</option>
+      <option value="radius">Gravity limit [AU]</option>
+    </select></div>
+    <div class="orbit-row text-small"><span class="orbit-read" id="orbit-now"></span><span class="text-muted tabular-nums" id="orbit-span"></span></div>
+  </div>
+  <canvas id="orbit-history" class="cursor-interaction" role="img" aria-label="One orbit with a moving time marker"></canvas>
+  <div class="orbit-panes">
+    <div class="orbit-tabset" id="orbit-tabs" role="group" aria-label="Parameters">
+      <button class="btn" type="button" value="orbit" aria-pressed="true">Orbit &amp; stars</button>
+      <button class="btn" type="button" value="disk" aria-pressed="false">Disk &amp; gravity</button>
+      <button class="btn" type="button" value="heat" aria-pressed="false">Dust physics</button>
+      <button class="btn" type="button" value="sky" aria-pressed="false">Eclipse</button>
+    </div>
+    <div class="orbit-pane orbit-ctrl" id="orbit-controls"></div>
+    <div class="orbit-note orbit-row">
+      <span class="text-small text-muted" id="orbit-context"></span>
+      <button class="btn" type="button" id="orbit-front" hidden>Front conjunction</button>
+    </div>
+  </div>
+  <details id="orbit-scales">
+    <summary class="cursor-interaction">Compare gravitational and heating scales</summary>
+    <div class="table-responsive orbit-comparison">
+      <table class="table table-sm tabular-nums text-small">
+        <thead><tr><th>Radius [AU]</th><th class="text-end">Primary</th><th class="text-end">Secondary</th></tr></thead>
+        <tbody>
+          <tr><td>Hill · periastron</td><td class="text-end" id="orbit-h1"></td><td class="text-end" id="orbit-h2"></td></tr>
+          <tr><td>Hill · current separation</td><td class="text-end" id="orbit-h1i"></td><td class="text-end" id="orbit-h2i"></td></tr>
+          <tr><td>Roche · periastron</td><td class="text-end" id="orbit-r1"></td><td class="text-end" id="orbit-r2"></td></tr>
+          <tr><td>Roche · current separation</td><td class="text-end" id="orbit-r1i"></td><td class="text-end" id="orbit-r2i"></td></tr>
+          <tr><td>Tidal truncation</td><td class="text-end" id="orbit-t1"></td><td class="text-end" id="orbit-t2"></td></tr>
+          <tr><td>Sublimation · each star alone</td><td class="text-end" id="orbit-s1"></td><td class="text-end" id="orbit-s2"></td></tr>
+          <tr><td>Circumbinary inner edge</td><td colspan="2" class="text-end orbit-read" id="orbit-cb"></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="orbit-note text-small text-muted">Hill estimate for low-mass hosts · Current-separation radii shown for comparison</div>
+  </details>
+  <span class="orbit-ink" aria-hidden="true" id="orbit-ink"></span>
+  <div class="sr-only" aria-live="polite" id="orbit-access"></div>
+</section>
 </main>
 <script>
 "use strict";
@@ -354,7 +515,8 @@
 // Initialize each view on first use. Keep its settings when switching views.
 const views = {
   "dustycult-fields": {start: initScreens},
-  "dc-volume": {start: initVolumes}
+  "dc-volume": {start: initVolumes},
+  "binary-orbit": {start: initOrbit}
 };
 const buttons = document.querySelectorAll("#models button");
 function showView(selected) {
@@ -363,14 +525,20 @@ function showView(selected) {
     const panel = document.getElementById(id);
     const view = views[id];
     const active = button === selected;
-    if (!active) view.pause?.();
+    if (!active && !panel.hidden) view.pause?.();
     panel.hidden = !active;
     button.setAttribute("aria-pressed", String(active));
-    if (active) view.pause ??= view.start(panel);
+    if (active && !view.initialized) {
+      view.pause = view.start(panel);
+      view.initialized = true;
+    }
   }
 }
 for (const button of buttons) button.addEventListener("click", () => showView(button));
 showView(buttons[0]);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) for (const view of Object.values(views)) view.pause?.();
+});
 
 function initScreens(root) {
   const id = name => root.querySelector("#dc-" + name);
@@ -1846,6 +2014,867 @@ function initVolumes(root) {
   resize.observe(id("mesh"));resize.observe(id("curve"));
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",redraw);
   return pause;
+}
+
+function initOrbit(root) {
+  const el = id => root.querySelector('#orbit-'+id)
+  const tau = 2*Math.PI, rad = Math.PI/180
+  const K4 = 3.828e26/(16*Math.PI*5.670374419e-8*149597870700**2)
+  const clamp = (n,a,b) => Math.max(a,Math.min(b,n))
+  const fmt = (v,n=2) => Number.isFinite(v)?v.toFixed(n):'—'
+  const num = n => Math.round(n).toLocaleString('en-US')
+  const defs = {
+    orbit:[
+      ['primarySolarMass','Primary mass [M☉]',8,2,9,0.1],
+      ['secondarySolarMass','Secondary mass [M☉]',2,1,16,0.1],
+      ['period','Period [yr]',21.254,5,50,0.001],
+      ['eccentricity','Eccentricity',0.4,0,0.9,0.01],
+      ['primarySolarLuminosity','Primary luminosity [L☉]',70000,1000,130000,500],
+      ['secondarySolarLuminosity','Secondary luminosity [L☉]',200,0,20000,25]
+    ],
+    disk:[
+      ['geometry','Material','3d',{'2d':'2D screen','3d':'3D uniform disk'}],
+      ['law','Gravity limit','tidal',{tidal:'Tidal truncation',roche:'Roche lobe',hill:'Hill estimate'}],
+      ['action','Gravity handling','clip',{clip:'Truncate',none:'Off',warn:'Warn only',reject:'Reject proposal'}],
+      ['outer','Outer radius [AU]',2.2,0.1,18,0.05],
+      ['inner','Inner radius [AU]',0,0,17.95,0.05],
+      ['cbOuter','Outer radius [a]',4.2,0.2,8,0.05],
+      ['cbInner','Inner radius [a]',2,0,7.95,0.05],
+      ['height','Half-height / radius',0.17,0.01,0.5,0.01],
+      ['timing','Limit timing','fixed',{fixed:'Periastron · fixed',current:'Instantaneous · preview',lag:'Delayed · preview'}],
+      ['lag','Response time [yr]',1,0.05,15,0.05]
+    ],
+    heat:[
+      ['heat','Temperature','eq',{eq:'Radiative equilibrium',fixed:'Prescribed'}],
+      ['Q','Grain efficiency ratio',1,0.1,5,0.05],
+      ['prescribed','Prescribed temperature [K]',1400,300,2800,25],
+      ['sublimation','Sublimation','smooth',{smooth:'Gradual',hard:'Sharp',off:'Off'}],
+      ['sublimationKelvin','Threshold [K]',1500,800,2400,25],
+      ['width','Transition width [K]',35,5,250,5],
+      ['lossTime','Rim destruction time [yr]',0.15,0.01,10,0.01],
+      ['growthTime','Rim reformation time [yr]',2.0,0.01,15,0.01]
+    ],
+    sky:[
+      ['inclination','Inclination [°]',87,0,90,0.1],
+      ['omega','Argument of periastron [°]',0,0,360,1],
+      ['depth','Optical depth at normal incidence',1.2,0,10,0.05],
+      ['starRadius','Primary radius [AU]',1.195,0.1,3,0.005],
+      ['limb','Linear limb darkening',0.4,0,1,0.01]
+    ]
+  }
+  const fields = Object.values(defs).flat()
+  const data = Object.fromEntries(fields.map(([key,label,val])=>[key,val]))
+  Object.assign(data,{phase:0.025,host:'two',view:'mass',trace:'retained',speed:'15',pane:'orbit',primaryOuter:5,primaryInner:0})
+  const special = ['host','view','speed','trace']
+  const activeTime = () => data.host!=='both' && data.law!=='tidal' && data.action!=='none'
+  const previewTime = () => activeTime() && data.timing!=='fixed'
+  const inputNodes = {}
+  let model, series, colors, playing=false, tick=0, lastTime, raf=0, redrawFull=true, rangeLeft=0,rangeRight=0
+  const show = (id,txt) => {const v=el(id); if(v.textContent!==txt) v.textContent=txt}
+  const sign = v => v>0 ? 1 : v<0 ? -1 : 0
+  function params(){
+    const p=data
+    const m1=p.primarySolarMass,m2=p.secondarySolarMass,P=p.period,e=p.eccentricity
+    const a=Math.cbrt((m1+m2)*P*P), f=m2/(m1+m2), per=a*(1-e)
+    const q=m2/m1, cb=p.host==='both', first=p.host==='one', vol=p.geometry==='3d'
+    function limits(ratio){
+      const u=Math.cbrt(ratio), rl=0.49*u*u/(0.6*u*u+Math.log1p(u))
+      return {hill:Math.cbrt(ratio/3),roche:rl,tidal:0.733*a*rl*(1-e)**1.2*ratio**0.07}
+    }
+    const l1=limits(1/q), l2=limits(q), host=first?l1:l2
+    const cavity=1.93*a*(1+1.01*e**0.32)*(f*(1-f))**0.043
+    const fixed=cb?cavity:p.law==='tidal'?host.tidal:per*host[p.law]
+    const instant=previewTime()
+    const r=cb?p.cbOuter*a:p.outer, ri=cb?p.cbInner*a:p.inner
+    const h=vol?r*p.height:0, sphere=!cb && p.law!=='tidal'
+    const cos=Math.cos(p.omega*rad),sin=Math.sin(p.omega*rad), b=Math.sqrt(1-e*e)
+    const ci=Math.cos(p.inclination*rad),si=Math.sin(p.inclination*rad)
+    const star=p.starRadius, k1=K4*p.Q*p.primarySolarLuminosity,k2=K4*p.Q*p.secondarySolarLuminosity
+    const ts=p.sublimationKelvin
+    const m={a,b,P,e,per,q,f,cos,sin,ci,si,l1,l2,host,cavity,fixed,cb,first,vol,instant,r,ri,h,sphere,star,
+      k1,k2,ts,eq:p.heat==='eq',constant:p.prescribed,law:p.sublimation,width:p.width,
+      t4:ts**4,cut:p.action==='clip',req:Math.hypot(r,sphere?h:0),s1:Math.sqrt(k1)/ts**2,s2:Math.sqrt(k2)/ts**2}
+    if(instant && p.timing==='lag'){
+      // Periodic steady solution of first-order relaxation toward the instantaneous estimate.
+      const N=1024, alpha=-Math.expm1(-P/(p.lag*N))
+      const arr=new Float64Array(N+1)
+      let value=0
+      for(let i=1;i<=N;i++){
+        const angle=eccentric((i-0.5)/N,e)
+        arr[i]=a*(1-e*Math.cos(angle))*host[p.law]
+        value+=alpha*(arr[i]-value)
+      }
+      value/=-Math.expm1(-P/p.lag)
+      arr[0]=value
+      for(let i=1;i<=N;i++) arr[i]=value+=alpha*(arr[i]-value)
+      m.lag=arr
+    }
+    return m
+  }
+  function eccentric(phase,e){
+    const M=(phase>0.5?phase-1:phase)*tau
+    let E=M+0.85*e*sign(Math.sin(M))
+    for(let i=0;i<14;i++){
+      const delta=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E))
+      E-=delta
+      if(Math.abs(delta)<1e-13) break
+    }
+    return E
+  }
+  function stateAt(m,phase){
+    const E=eccentric(phase,m.e), X=m.a*(Math.cos(E)-m.e), Y=m.a*m.b*Math.sin(E)
+    const x=X*m.cos-Y*m.sin, y=X*m.sin+Y*m.cos, d=m.a*(1-m.e*Math.cos(E))
+    const x1=-m.f*x, y1=-m.f*y, x2=(1-m.f)*x, y2=(1-m.f)*y
+    const hx=m.cb?0:m.first?x1:x2, hy=m.cb?0:m.first?y1:y2
+    let limit=m.fixed
+    if(m.lag){
+      const u=phase*(m.lag.length-1), j=Math.min(m.lag.length-2,Math.floor(u))
+      limit=m.lag[j]+(u-j)*(m.lag[j+1]-m.lag[j])
+    }else if(m.instant) limit=d*m.host[data.law]
+    const lo=m.cb && m.cut?Math.max(limit,m.ri):m.ri
+    const hi=!m.cb && m.cut?Math.min(limit,m.r):m.r
+    const fits=m.cb?m.ri>=limit:m.req<=limit
+    const s={phase,x,y,d,x1,y1,x2,y2,hx,hy,limit,lo,hi,fits,rejected:!fits && data.action==='reject',
+      xl:x1-hx,yl:y1-hy,xr:x2-hx,yr:y2-hy,cap:m.sphere && m.cut?limit**2:Infinity}
+    const radius=m.cb?lo:hi
+    const tx=x/d*radius,ty=y/d*radius
+    const A=temp4(m,s,tx,ty,0),B=temp4(m,s,-tx,-ty,0)
+    const dir=(m.cb?A>=B:m.first)?1:-1
+    s.px=tx*dir
+    s.py=ty*dir
+    s.rim=hi>lo?Math.sqrt(Math.sqrt(dir>0?A:B)):NaN
+    return s
+  }
+  function temp4(m,s,x,y,z2){
+    if(!m.eq) return m.constant**4
+    return m.k1/Math.max(m.star*m.star,(x-s.xl)**2+(y-s.yl)**2+z2)
+      +m.k2/Math.max(0.0004,(x-s.xr)**2+(y-s.yr)**2+z2)
+  }
+  function survival(m,power){
+    if(m.law==='off') return 1
+    if(m.law==='hard') return power>=m.t4?0:1
+    return 1/(1+Math.exp((Math.sqrt(Math.sqrt(power))-m.ts)/m.width))
+  }
+  function heightFraction(m,s,r2){
+    if(r2<s.lo*s.lo || r2>s.hi*s.hi) return 0
+    if(!m.vol || !isFinite(s.cap)) return 1
+    return clamp(Math.sqrt(Math.max(0,s.cap-r2))/m.h,0,1)
+  }
+  function column(m,s,x,y,allowed,n){
+    if(!allowed || m.law==='off') return allowed
+    if(!m.vol || !m.eq) return allowed*survival(m,temp4(m,s,x,y,0))
+    const h=m.h*allowed
+    const p0=temp4(m,s,x,y,0), ph=temp4(m,s,x,y,h*h)
+    if(m.law==='hard'){
+      if(p0<m.t4) return allowed
+      if(ph>=m.t4) return 0
+      let a=0,b=1
+      for(let j=0;j<12;j++){
+        const c=(a+b)/2
+        if(temp4(m,s,x,y,(c*h)**2)>=m.t4) a=c
+        else b=c
+      }
+      return allowed*(1-(a+b)/2)
+    }
+    if(ph>(m.ts+13*m.width)**4) return 0
+    if(m.ts>13*m.width && p0<(m.ts-13*m.width)**4) return allowed
+    let total=0
+    for(let i=0;i<n;i++) total+=survival(m,temp4(m,s,x,y,((i+0.5)*h/n)**2))
+    return total*allowed/n
+  }
+  // Equal-area radial cells. Reflect about the stellar axis and the midplane.
+  function retained(m,s){
+    if(s.rejected) return NaN
+    if(s.hi<=s.lo) return 0
+    const N=24,M=30, delta=s.hi**2-s.lo**2, nx=s.x/s.d, ny=s.y/s.d
+    let mass=0
+    for(let i=0;i<N;i++){
+      const r2=s.lo*s.lo+(i+0.5)*delta/N,r=Math.sqrt(r2), frac=heightFraction(m,s,r2)
+      if(m.law==='off'){mass+=frac*M;continue}
+      for(let j=0;j<M;j++){
+        const dx=r*Math.cos(Math.PI*(j+0.5)/M),dy=r*Math.sin(Math.PI*(j+0.5)/M)
+        mass+=column(m,s,nx*dx-ny*dy,ny*dx+nx*dy,frac,5)
+      }
+    }
+    return 100*mass/(M*N)*delta/(m.r*m.r-m.ri*m.ri)
+  }
+  // The stellar surface emits along +z on the sky. Rotate the ray back to the orbital frame.
+  function trans(m,s,dx,dy,z,n){
+    if(data.depth===0 || s.lo>=s.hi) return 1
+    const x=s.xl+dx, y=s.yl+dy*m.ci+z*m.si, w=-dy*m.si+z*m.ci
+    const x2=x*x
+    if(x2>=s.hi*s.hi) return 1
+    if(!m.vol){
+      if(m.ci<1e-12) return 1
+      const t=-w/m.ci
+      if(t<=0) return 1
+      const Y=y+t*m.si, r2=x2+Y*Y
+      if(r2<s.lo*s.lo || r2>s.hi*s.hi) return 1
+      return Math.exp(-data.depth*survival(m,temp4(m,s,x,Y,0)))
+    }
+    let a=0, b=Infinity
+    if(m.ci<1e-12){
+      if(Math.abs(w)>m.h) return 1
+    }else{
+      a=Math.max(a,(-m.h-w)/m.ci)
+      b=(m.h-w)/m.ci
+    }
+    if(m.si<1e-12){
+      if(x2+y*y<s.lo*s.lo || x2+y*y>s.hi*s.hi) return 1
+    }else{
+      const edge=Math.sqrt(s.hi*s.hi-x2)
+      a=Math.max(a,(-edge-y)/m.si)
+      b=Math.min(b,(edge-y)/m.si)
+    }
+    if(isFinite(s.cap)){
+      const perp=y*m.ci-w*m.si, center=-y*m.si-w*m.ci
+      const diff=s.cap-x2-perp*perp
+      if(diff<=0) return 1
+      a=Math.max(a,center-Math.sqrt(diff))
+      b=Math.min(b,center+Math.sqrt(diff))
+    }
+    if(b<=a) return 1
+    function segment(lo,hi){
+      if(hi<=lo) return 0
+      if(m.law==='off') return hi-lo
+      const step=(hi-lo)/n
+      let total=0
+      for(let k=0;k<n;k++){
+        const t=lo+(k+0.5)*step
+        total+=survival(m,temp4(m,s,x,y+t*m.si,(w+t*m.ci)**2))
+      }
+      return total*step
+    }
+    let path
+    if(m.si>1e-12 && x2<s.lo*s.lo){
+      const gap=Math.sqrt(s.lo*s.lo-x2)
+      path=segment(a,Math.min(b,(-gap-y)/m.si))+segment(Math.max(a,(gap-y)/m.si),b)
+    }else path=segment(a,b)
+    return Math.exp(-data.depth*path/(2*m.h))
+  }
+  function flux(m,s){
+    if(s.rejected) return NaN
+    const n=25
+    if(Math.abs(s.xl)>s.hi+m.star || s.lo>=s.hi) return 100
+    let total=0, ref=0
+    for(let i=0;i<n;i++) for(let j=0;j<n;j++){
+      const dx=(2*i+1)/n-1, dy=(2*j+1)/n-1, r=dx*dx+dy*dy
+      if(r>=1) continue
+      const mu=Math.sqrt(1-r), weight=1-data.limb*(1-mu)
+      total+=weight*trans(m,s,dx*m.star,dy*m.star,mu*m.star,18)
+      ref+=weight
+    }
+    return total/ref*100
+  }
+  function frontPhase(m){
+    const E=Math.atan2(m.b*m.cos,m.e+m.sin)
+    return ((E-m.e*Math.sin(E))/tau+1)%1
+  }
+  // A separate one-zone experiment driven by the marked rim's temperature.
+  // It never changes the instantaneous survival columns in the maps or eclipse.
+  function response(m){
+    const N=1024, dt=m.P/N
+    const loss=-Math.expm1(-dt/data.lossTime),gain=-Math.expm1(-dt/data.growthTime)
+    const target=new Float64Array(N+1), curve=new Float64Array(N+1)
+    for(let k=0;k<=N;k++){
+      const s=stateAt(m,k/N)
+      if(s.rejected || !Number.isFinite(s.rim)) return null
+      target[k]=100*survival(m,s.rim**4)
+    }
+    function propagate(v,save){
+      if(save) curve[0]=v
+      for(let k=1;k<=N;k++){
+        const t=(target[k]+target[k-1])/2
+        v+=(t-v)*(t<v?loss:gain)
+        if(save) curve[k]=v
+      }
+      return v
+    }
+    // Solve for the periodic starting abundance without an arbitrary initial transient.
+    let a=0,b=100
+    for(let k=0;k<36;k++){
+      const c=(a+b)/2
+      if(propagate(c,false)>c) a=c
+      else b=c
+    }
+    propagate((a+b)/2,true)
+    return {target,curve}
+  }
+  function sample(m,s){
+    switch(data.trace){
+      case 'response':{
+        if(!m.history) return NaN
+        const x=s.phase*(m.history.curve.length-1), i=Math.min(m.history.curve.length-2,Math.floor(x))
+        return m.history.curve[i]+(x-i)*(m.history.curve[i+1]-m.history.curve[i])
+      }
+      case 'flux':return flux(m,s)
+      case 'temp':return s.rim
+      case 'sep':return s.d
+      case 'radius':return s.limit
+      default:return retained(m,s)
+    }
+  }
+  function seriesData(m){
+    const trace=data.trace
+    if(trace==='response') m.history=response(m)
+    const count=trace==='response'?1024:trace==='flux'?360:160
+    const phases=Array.from({length:count+1},(_,i)=>i/count)
+    if(trace==='flux'){
+      const mid=frontPhase(m)
+      for(let i=-40;i<=40;i++) phases.push((mid+i/1600+1)%1)
+      phases.sort((a,b)=>a-b)
+    }
+    const points=phases.map(p=>sample(m,stateAt(m,p)))
+    const values=points.filter(Number.isFinite)
+    const mn=Math.min(...values),mx=Math.max(...values)
+    let low=mn,high=mx
+    const ref=trace==='temp' && m.law!=='off'?m.ts:trace==='radius' && m.instant?m.fixed:null
+    if(ref!==null){low=Math.min(low,ref);high=Math.max(high,ref)}
+    const percent=trace==='retained'||trace==='flux'||trace==='response'
+    if(percent){low=0;high=100}
+    else if(!Number.isFinite(low)){low=0;high=1}
+    else{
+      const pad=Math.max(0.1,(high-low)*0.12,high*0.055)
+      low=Math.max(0,low-pad)
+      high+=pad
+    }
+    return {phases,points,low,high,ref,mn,mx,percent,valid:!!values.length}
+  }
+  // Canvas colors come from the surrounding light or dark theme.
+  const themeNames={bg:'background',ink:'foreground',muted:'muted-foreground',edge:'border',dust:'viz-series-1',
+    hot:'viz-series-2',lim:'viz-series-5',sun:'yellow',flux:'viz-series-6',warn:'red'}
+  function palette(){
+    const swatch=el('ink'),probe=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+    const out={}
+    for(const [id,name] of Object.entries(themeNames)){
+      swatch.style.color='var(--'+name+')'
+      probe.clearRect(0,0,1,1)
+      probe.fillStyle=getComputedStyle(swatch).color
+      probe.fillRect(0,0,1,1)
+      out[id]=Array.from(probe.getImageData(0,0,1,1).data.slice(0,3))
+    }
+    out.strong=mix(out.dust,out.ink,0.25)
+    out.heatline=mix(out.hot,out.ink,0.32)
+    out.limline=mix(out.lim,out.ink,0.22)
+    out.faint=mix(out.bg,out.ink,0.045)
+    out.tracks=mix(out.bg,out.ink,0.36)
+    out.cut=mix(out.bg,out.ink,0.15)
+    out.hotwash=mix(out.bg,out.hot,0.125)
+    out.star=mix(out.sun,out.hot,0.35)
+    return out
+  }
+  function mix(a,b,t){return a.map((v,i)=>Math.round((1-t)*v+t*b[i]))}
+  const ink=(rgb,alpha=1)=>'rgba('+rgb.join(',')+','+alpha+')'
+  function canvas(id){
+    const node=el(id),w=Math.round(node.clientWidth),h=Math.round(node.clientHeight)
+    const pr=Math.min(2,window.devicePixelRatio||1)
+    if(node.width!==Math.round(w*pr)) node.width=Math.round(w*pr)
+    if(node.height!==Math.round(h*pr)) node.height=Math.round(h*pr)
+    const ctx=node.getContext('2d')
+    ctx.setTransform(pr,0,0,pr,0,0)
+    ctx.clearRect(0,0,w,h)
+    ctx.lineJoin='round'
+    ctx.lineCap='round'
+    ctx.font='12px system-ui,sans-serif'
+    ctx.textBaseline='middle'
+    return {node,w,h,ctx,pr}
+  }
+  function line(ctx,x,y,u,v,color,width=1,dash=[]){
+    ctx.beginPath()
+    ctx.setLineDash(dash)
+    ctx.moveTo(x,y);ctx.lineTo(u,v)
+    ctx.lineWidth=width
+    ctx.strokeStyle=color
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+  function circle(ctx,x,y,r,fill,stroke,width=1,dash=[]){
+    if(r<=0) return
+    ctx.beginPath()
+    ctx.arc(x,y,r,0,tau)
+    if(fill){ctx.fillStyle=fill;ctx.fill()}
+    if(stroke){
+      ctx.strokeStyle=stroke
+      ctx.lineWidth=width
+      ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])
+    }
+  }
+  function textAt(ctx,label,x,y,c,align='center',size=12){
+    ctx.font='500 '+size+'px system-ui,sans-serif'
+    ctx.textAlign=align
+    ctx.fillStyle=ink(c)
+    ctx.fillText(label,x,y)
+  }
+  function bar(ctx,x,y,scale,max){
+    const approx=max/scale,base=10**Math.floor(Math.log10(approx))
+    const len=base*(approx/base>=5?5:approx/base>=2?2:1)
+    const pen=ink(colors.ink)
+    line(ctx,x,y,x+len*scale,y,pen,1.4)
+    for(const i of [0,len*scale]) line(ctx,x+i,y-3,x+i,y+3,pen,1.4)
+    textAt(ctx,Number(len.toPrecision(2))+' AU',x,y-11,colors.ink,'left',11)
+  }
+  const raster=document.createElement('canvas'), rasterCtx=raster.getContext('2d')
+  function pixels(ctx,ox,oy,w,h,step,paint){
+    const W=Math.ceil(w/step), H=Math.ceil(h/step)
+    if(raster.width!==W) raster.width=W
+    if(raster.height!==H) raster.height=H
+    const bitmap=rasterCtx.createImageData(W,H), buf=bitmap.data
+    for(let j=0;j<H;j++) for(let i=0;i<W;i++){
+      const off=4*(j*W+i)
+      paint(ox+(i+0.5)*w/W,oy+(j+0.5)*h/H,buf,off,i,j)
+    }
+    rasterCtx.putImageData(bitmap,0,0)
+    ctx.drawImage(raster,ox,oy,w,h)
+  }
+  function put(buf,k,c){buf[k]=c[0];buf[k+1]=c[1];buf[k+2]=c[2];buf[k+3]=255}
+  function putMix(buf,k,c1,c2,t){
+    for(let f=0;f<3;f++) buf[k+f]=c1[f]*(1-t)+c2[f]*t
+    buf[k+3]=255
+  }
+  // The threshold contour follows summed illumination, even when the two hot zones merge.
+  function heatContour(ctx,m,s,X,Y,sc,W,H){
+    if(!m.eq || m.law==='off') return
+    const step=2.5, count=Math.ceil(W/step)+1, last=new Float64Array(count)
+    ctx.beginPath()
+    for(let j=0;j<=Math.ceil(H/step);j++){
+      let left=0,upperLeft=0
+      const y=j*step
+      for(let i=0;i<count;i++){
+        const x=i*step, top=last[i]
+        const v=temp4(m,s,(x-X)/sc,(Y-y)/sc,0)-m.t4
+        if(i && j){
+          let open=false
+          function crossing(u,w){
+            if(!open) ctx.moveTo(u,w)
+            else ctx.lineTo(u,w)
+            open=!open
+          }
+          if((left>=0)!==(v>=0)) crossing(x-step*v/(v-left),y)
+          if((top>=0)!==(v>=0)) crossing(x,y-step*v/(v-top))
+          if((top>=0)!==(upperLeft>=0)) crossing(x-step*top/(top-upperLeft),y-step)
+          if((left>=0)!==(upperLeft>=0)) crossing(x-step,y-step*left/(left-upperLeft))
+        }
+        upperLeft=top;last[i]=left=v
+      }
+    }
+    ctx.strokeStyle=ink(colors.heatline,0.92)
+    ctx.lineWidth=1.4
+    ctx.stroke()
+  }
+  function diskPaint(ctx,m,s,X,Y,sc,W,H,zoom,thermal){
+    const R=sc*m.r, x0=Math.max(0,X-R),x1=Math.min(W,X+R),y0=Math.max(0,Y-R),y1=Math.min(H,Y+R)
+    if(x1<=x0 || y1<=y0) return
+    const p=colors
+    const heat=thermal && zoom
+    const thin=playing?1.5:0.84
+    pixels(ctx,x0,y0,x1-x0,y1-y0,thin,(u,v,buf,k)=>{
+      const x=(u-X)/sc,y=(Y-v)/sc,r2=x*x+y*y
+      if(r2>m.r*m.r || r2<m.ri*m.ri) return
+      const fraction=heightFraction(m,s,r2)
+      const stripe=(u+v)%6<1.6
+      if(heat){
+        const T=Math.sqrt(Math.sqrt(temp4(m,s,x,y,0)))
+        const t=clamp((T/m.ts-0.45)/1.1,0,1)
+        if(t<0.5) putMix(buf,k,p.strong,p.faint,t*2)
+        else putMix(buf,k,p.faint,p.hot,2*t-1)
+        if(fraction<0.001 && stripe) put(buf,k,p.tracks)
+      }else if(fraction===0 || s.rejected){
+        put(buf,k,stripe?p.tracks:p.faint)
+      }else{
+        const keep=column(m,s,x,y,fraction,zoom?7:4)
+        for(let c=0;c<3;c++) buf[k+c]=p.dust[c]*keep+p.hot[c]*(fraction-keep)+(stripe?p.tracks[c]:p.faint[c])*(1-fraction)
+        buf[k+3]=255
+      }
+    })
+    circle(ctx,X,Y,R,null,ink(p.ink,0.54),1)
+    circle(ctx,X,Y,m.ri*sc,null,ink(p.ink,0.54),1)
+    if(data.action!=='none' && (!zoom || s.limit<=m.r*1.02)){
+      circle(ctx,X,Y,s.limit*sc,null,ink(p.bg,0.7),3.2,[5,4])
+      circle(ctx,X,Y,s.limit*sc,null,ink(p.limline),1.9,[5,4])
+    }
+  }
+  function orbit(m,s){
+    const {ctx,w,h,node}=canvas('plane'),p=colors
+    const pad=15, bottom=25, binaryZoom=m.cb && data.view!=='sky'
+    let minX=0,maxX=0,minY=0,maxY=0
+    for(const factor of [-m.f,1-m.f,0]){
+      const dx=-factor*m.a*m.e*m.cos,dy=-factor*m.a*m.e*m.sin
+      const radius=!binaryZoom && factor===(m.cb?0:m.first?-m.f:1-m.f)?m.r:factor<0?m.star:0
+      const rx=Math.abs(factor)*m.a*Math.hypot(m.cos,m.b*m.sin)+radius
+      const ry=Math.abs(factor)*m.a*Math.hypot(m.sin,m.b*m.cos)+radius
+      minX=Math.min(minX,dx-rx);maxX=Math.max(maxX,dx+rx)
+      minY=Math.min(minY,dy-ry);maxY=Math.max(maxY,dy+ry)
+    }
+    const scale=Math.min((w-2*pad)/(maxX-minX),(h-2*pad-bottom)/(maxY-minY))
+    const X=w/2-scale*(minX+maxX)/2,Y=(h-bottom)/2+scale*(minY+maxY)/2+4
+    const x1=X+scale*s.x1,y1=Y-scale*s.y1,x2=X+scale*s.x2,y2=Y-scale*s.y2
+    const cx=X+scale*s.hx,cy=Y-scale*s.hy
+    ctx.save()
+    ctx.beginPath();ctx.rect(0,3,w,h-bottom+2);ctx.clip()
+    if(m.law!=='off'){
+      pixels(ctx,0,0,w,h-bottom,2.1,(u,v,buf,k)=>{
+        const p4=temp4(m,s,(u-cx)/scale,(cy-v)/scale,0)
+        if(p4>m.t4) putMix(buf,k,p.bg,p.hot,0.08+0.15*clamp(Math.log(p4/m.t4)/4,0,1))
+      })
+    }
+    for(const factor of [-m.f,1-m.f]){
+      const a=m.a*factor*scale
+      ctx.beginPath()
+      ctx.ellipse(X-a*m.e*m.cos,Y+a*m.e*m.sin,Math.abs(a),Math.abs(a)*m.b,-data.omega*rad,0,tau)
+      ctx.lineWidth=1.2
+      ctx.setLineDash(factor<0?[2,4]:[])
+      ctx.strokeStyle=ink(p.tracks);ctx.stroke()
+    }
+    ctx.setLineDash([])
+    line(ctx,x1,y1,x2,y2,ink(p.muted,0.5),1,[2,3])
+    if(!binaryZoom) diskPaint(ctx,m,s,cx,cy,scale,w,h-bottom,false,false)
+    heatContour(ctx,m,s,cx,cy,scale,w,h-bottom)
+    line(ctx,X-4,Y,X+4,Y,ink(p.ink),1.25)
+    line(ctx,X,Y-4,X,Y+4,ink(p.ink),1.25)
+    function star(x,y,r,primary){
+      circle(ctx,x,y,r,ink(primary?p.star:p.bg),ink(p.ink),1.1)
+      const down=y-r-12<8 || (!primary && y+r+16<h-bottom && Math.hypot(x2-x1,y2-y1)<30)
+      const labelY=down?y+r+10:y-r-10
+      const u=clamp(x,8,w-8),v=clamp(labelY,10,h-bottom-8)
+      circle(ctx,u,v,7,ink(p.bg,0.92))
+      textAt(ctx,primary?'1':'2',u,v,p.ink,'center',11)
+    }
+    star(x1,y1,Math.max(4.5,scale*m.star),true)
+    star(x2,y2,4.5,false)
+    ctx.restore()
+    bar(ctx,8,h-6,scale,w*0.19)
+    textAt(ctx,'1  Primary     2  Secondary',w-4,h-9,p.muted,'right',11)
+    node.setAttribute('aria-label','Orbital plane, separation '+fmt(s.d)+' AU. The gravity limit is '+fmt(s.limit)+' AU.')
+  }
+  function closeup(m,s){
+    const {ctx,w,h,node}=canvas('detail'),p=colors
+    const cx=w/2,cy=(h-22)/2+2
+    const thermal=data.view==='heat', sky=data.view==='sky'
+    const R=Math.min((h-42)/2,(w-34)/2)
+    if(sky){
+      if(s.rejected){
+        textAt(ctx,'Rejected geometry',cx,cy,p.ink)
+        return
+      }
+      const step=playing?1.65:0.9
+      const floor=mix(p.bg,p.ink,0.085)
+      pixels(ctx,cx-R,cy-R,2*R,2*R,step,(u,v,buf,k)=>{
+        const dx=(u-cx)/R,dy=(cy-v)/R,r2=dx*dx+dy*dy
+        if(r2>1) return
+        const mu=Math.sqrt(1-r2)
+        const beam=trans(m,s,m.star*dx,m.star*dy,m.star*mu,playing?12:24)
+        const lum=1-data.limb*(1-mu)
+        for(let c=0;c<3;c++) buf[k+c]=floor[c]*(1-beam)+beam*(p.sun[c]*lum+p.hot[c]*(1-lum))
+        buf[k+3]=255
+      })
+      circle(ctx,cx,cy,R,null,ink(p.ink,0.62),1)
+      bar(ctx,7,h-6,R/m.star,w*0.21)
+      textAt(ctx,'Primary photosphere',w-5,h-9,p.muted,'right',11)
+      node.setAttribute('aria-label','Projected surface of the primary with '+fmt(s.flux,1)+' percent of its unobscured flux.')
+      return
+    }
+    const sc=R/m.r
+    diskPaint(ctx,m,s,cx,cy,sc,w,h-20,true,thermal)
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(cx,cy,R,0,tau)
+    ctx.clip()
+    heatContour(ctx,m,s,cx,cy,sc,w,h-20)
+    ctx.restore()
+    if(m.cb){
+      for(const [xx,yy,primary] of [[s.xl,s.yl,true],[s.xr,s.yr,false]]){
+        if(Math.hypot(xx,yy)<m.r) circle(ctx,cx+xx*sc,cy-yy*sc,3,ink(primary?p.star:p.bg),ink(p.ink))
+      }
+      line(ctx,cx-4,cy,cx+4,cy,ink(p.ink))
+      line(ctx,cx,cy-4,cx,cy+4,ink(p.ink))
+    }
+    if(Number.isFinite(s.rim)){
+      const px=cx+sc*s.px,py=cy-sc*s.py
+      circle(ctx,px,py,4,ink(p.bg),ink(p.ink),1.5)
+    }
+    bar(ctx,7,h-6,sc,w*0.19)
+    if(thermal){
+      const dx=Math.min(164,w*0.60),left=w-dx-6
+      const g=ctx.createLinearGradient(left,0,w-6,0)
+      g.addColorStop(0,ink(p.strong));g.addColorStop(0.5,ink(p.faint));g.addColorStop(1,ink(p.hot))
+      ctx.fillStyle=g;ctx.fillRect(left,h-8,dx,5)
+      textAt(ctx,Math.round(m.ts*0.45)+'',left,h-17,p.ink,'left',11)
+      textAt(ctx,m.ts+' [K]',left+dx/2,h-17,p.ink,'center',10)
+      textAt(ctx,Math.round(m.ts*1.55)+'',w-5,h-17,p.ink,'right',11)
+    }else textAt(ctx,'Outer radius '+fmt(m.r)+' AU',w-4,h-9,p.muted,'right',11)
+    node.setAttribute('aria-label','Face-on '+(thermal?'midplane temperature':'dust column')+'. Temperature at marked rim '+fmt(s.rim,0)+' kelvin.')
+  }
+  function reading(v){
+    if(!isFinite(v)) return '—'
+    return data.trace==='temp'?num(v)+' K':series.percent?fmt(v,1)+'%':fmt(v)+' AU'
+  }
+  function history(m,s){
+    const {ctx,w,h,node}=canvas('history'),p=colors
+    const {phases,points,low,high,ref,mn,mx,valid}=series
+    const left=data.trace==='temp'?51:39,right=w-9,top=14,bottom=h-26
+    const scaleX=t=>left+t*(right-left), scaleY=v=>bottom-(v-low)*(bottom-top)/(high-low)
+    const c=data.trace==='temp'?p.heatline:data.trace==='radius'?p.limline:data.trace==='flux'?mix(p.flux,p.ink,0.25):p.strong
+    rangeLeft=left;rangeRight=right
+    const value=s.yval
+    show('now',reading(value))
+    show('span',valid?(mx-mn<1e-6?'Constant over orbit':'Orbit range  '+reading(mn)+' – '+reading(mx)):'')
+    if(!valid){
+      textAt(ctx,'No valid samples this orbit',w/2,h/2,p.muted)
+      return
+    }
+    for(const v of [low,(low+high)/2,high]){
+      const y=scaleY(v)
+      line(ctx,left,y,right,y,ink(p.ink,0.12))
+      const label=data.trace==='temp'||series.percent?num(v):v>100?fmt(v,0):fmt(v,high-low<2?2:1)
+      textAt(ctx,label,left-7,y,p.muted,'right',11)
+    }
+    for(let j=0;j<=4;j++){
+      if(w<380 && j%2===1) continue
+      const xx=scaleX(j/4)
+      line(ctx,xx,top,xx,bottom,ink(p.ink,0.08))
+      const label=j===0?'0':fmt(m.P*j/4,2)+(j===4?' [yr]':'')
+      textAt(ctx,label,xx,h-10,p.muted,j===0?'left':j===4?'right':'center',11)
+    }
+    if(ref!==null){
+      line(ctx,left,scaleY(ref),right,scaleY(ref),ink(p.muted),1.2,[4,4])
+    }
+    if(m.history){
+      ctx.beginPath()
+      for(let j=0;j<m.history.target.length;j++){
+        const x=scaleX(j/(m.history.target.length-1)), y=scaleY(m.history.target[j])
+        if(j) ctx.lineTo(x,y)
+        else ctx.moveTo(x,y)
+      }
+      ctx.setLineDash([4,4])
+      ctx.lineWidth=1.6;ctx.strokeStyle=ink(p.heatline)
+      ctx.stroke();ctx.setLineDash([])
+    }
+    ctx.beginPath()
+    let prior=false
+    for(let i=0;i<phases.length;i++){
+      const v=points[i]
+      if(isFinite(v)){
+        const x=scaleX(phases[i]),y=scaleY(v)
+        if(prior) ctx.lineTo(x,y)
+        else ctx.moveTo(x,y)
+      }
+      prior=Number.isFinite(v)
+    }
+    ctx.lineWidth=2
+    ctx.strokeStyle=ink(c);ctx.stroke()
+    const xx=scaleX(s.phase)
+    line(ctx,xx,top-6,xx,bottom+3,ink(p.ink,0.62),1.25)
+    if(isFinite(value)) circle(ctx,xx,scaleY(clamp(value,low,high)),4.4,ink(c),ink(p.bg),1.6)
+    node.setAttribute('aria-label',el('trace').selectedOptions[0].textContent+', from '+reading(mn)+' to '+reading(mx)+' over '+fmt(m.P,3)+' years.')
+  }
+  function render(){
+    raf=0
+    if(root.clientWidth<130) return
+    if(redrawFull){
+      model=params()
+      series=seriesData(model)
+      redrawFull=false
+    }
+    const m=model,s=stateAt(m,data.phase)
+    s.mass=retained(m,s)
+    s.flux=flux(m,s)
+    s.yval=data.trace==='retained'?s.mass:data.trace==='flux'?s.flux:sample(m,s)
+    const sky=data.view==='sky'
+    const cause=m.cb?'Binary cavity':data.law==='tidal'?'Tidal edge':data.law==='hill'?'Hill radius':'Roche lobe'
+    const timing=m.instant?(m.lag?' · delayed preview':' · instantaneous preview'):' · fixed'
+    const blocked=data.action==='none'
+    const phase=data.phase
+    el('phase').value=phase
+    const years=fmt(phase*m.P,3)+' / '+fmt(m.P,3)
+    show('years',years)
+    el('phase').setAttribute('aria-valuetext',years+' years')
+    show('meta','Illustrative binary   ·   a '+fmt(m.a)+' AU   ·   M₂/M₁ '+fmt(m.q,3)+'   ·   Secondary mass fraction '+fmt(m.f,3))
+    show('sep',fmt(s.d)+' AU apart')
+    show('projection',m.cb && !sky?'Orbit close-up':'Orbital plane')
+    show('cut-name',s.rejected?'Rejected':'Gravity cut')
+    show('limit-name',cause+(blocked?' · off':timing))
+    show('lim',blocked?'Gravity off':(m.cb?'Inner':'Outer')+' limit '+fmt(s.limit)+' AU')
+    show('amount',s.rejected?'Rejected':sky?fmt(s.flux,1)+'% flux':fmt(s.mass,1)+'% retained')
+    show('geom',sky?'Inclination '+fmt(data.inclination,1)+'°':(m.vol?'3D disk':'2D screen')+(data.view==='heat'?' · midplane':' · face-on'))
+    show('rim',sky?'Phase '+fmt(phase,3):Number.isFinite(s.rim)?'○ Rim '+num(s.rim)+' K':'No allowed rim')
+    const flags=[]
+    if(s.rejected) flags.push('Rejected geometry · zero likelihood')
+    if(!s.fits && data.action==='warn') flags.push('Disk exceeds the gravity limit · no clipping')
+    if(m.instant) flags.push('Preview only · '+(m.lag?'relaxation time '+fmt(data.lag)+' yr':'limit follows current separation'))
+    if(data.law==='hill' && !m.cb && !blocked) flags.push('Hill estimate assumes a low-mass host')
+    if(m.per<=m.star) flags.push('Companion crosses the primary radius at periastron')
+    if(data.trace==='temp' && m.law!=='off') flags.push('Dashed line at '+m.ts+' K')
+    if(data.trace==='response'){
+      flags.push('Rim only · solid delayed preview · dashed instantaneous')
+      if(!m.history) flags.push('Requires an allowed rim throughout the orbit')
+    }
+    if(data.trace==='radius' && m.instant) flags.push('Dashed line at the periastron estimate')
+    if(sky && !m.vol && m.ci<1e-12) flags.push('Exactly edge-on · a 2D sheet has zero projected area')
+    if(!flags.length && data.trace==='retained' && !s.rejected) flags.push('Primary flux '+fmt(s.flux,1)+'%  ·  Phase '+fmt(phase,3))
+    el('message').hidden=flags.length===0
+    show('message',flags.join('   ·   '))
+    el('limit-name').parentElement.hidden=blocked
+    for(const [key,val] of Object.entries({h1:m.l1.hill*m.per,h2:m.l2.hill*m.per,h1i:m.l1.hill*s.d,h2i:m.l2.hill*s.d,
+      r1:m.l1.roche*m.per,r2:m.l2.roche*m.per,r1i:m.l1.roche*s.d,r2i:m.l2.roche*s.d,
+      t1:m.l1.tidal,t2:m.l2.tidal,s1:m.s1,s2:m.s2,cb:m.cavity})) show(key,fmt(val))
+    orbit(m,s);closeup(m,s);history(m,s)
+    if(!playing) show('access',years+' years. '+el('sep').textContent+'. '+el('amount').textContent+'. '+el('message').textContent)
+  }
+  function redraw(rebuild=false){
+    if(rebuild) redrawFull=true
+    if(!raf) raf=requestAnimationFrame(render)
+  }
+  function pause(){
+    playing=false
+    cancelAnimationFrame(tick)
+    show('play','Play')
+  }
+  function advance(now){
+    if(!playing) return
+    if(now-lastTime>=1000/31){
+      data.phase=(data.phase+Math.min(now-lastTime,160)/1000/Number(data.speed))%1
+      lastTime=now
+      if(raf) cancelAnimationFrame(raf)
+      render()
+    }
+    tick=requestAnimationFrame(advance)
+  }
+  function jump(phase){
+    pause()
+    data.phase=clamp(phase,0,1)
+    redraw()
+  }
+  function controlText(key,val,step){
+    if(key.includes('Luminosity') || key==='sublimationKelvin' || key==='prescribed') return num(val)
+    const n=(String(step).split('.')[1]||'').length
+    return fmt(val,n)
+  }
+  function setupControls(){
+    for(const [key,label,init,min,max,step] of fields){
+      const wrapper=document.createElement('div')
+      const row=document.createElement('label')
+      row.className='form-label'
+      const title=document.createElement('span')
+      title.className='orbit-row'
+      title.textContent=label
+      const out=document.createElement('span')
+      out.className='orbit-read'
+      const choices=typeof init==='string'
+      const node=document.createElement(choices?'select':'input')
+      node.id='orbit-setting-'+key
+      row.htmlFor=node.id
+      node.setAttribute('aria-label',label)
+      if(choices){
+        node.className='form-select'
+        for(const [value,name] of Object.entries(min)) node.add(new Option(name,value))
+      }else{
+        Object.assign(node,{type:'range',min,max,step,className:'form-range'})
+        title.append(out)
+      }
+      row.append(title,node)
+      wrapper.append(row)
+      el('controls').append(wrapper)
+      inputNodes[key]={node,out,wrapper}
+      node.addEventListener('input',()=>{
+        data[key]=choices?node.value:node.valueAsNumber
+        if(key==='timing' || key==='lag') data.trace='radius'
+        if(key==='lossTime' || key==='growthTime') data.trace='response'
+        if(key==='outer') data.inner=Math.min(data.inner,+(data.outer-0.05).toFixed(2))
+        if(key==='cbOuter') data.cbInner=Math.min(data.cbInner,+(data.cbOuter-0.05).toFixed(2))
+        sync()
+        redraw(true)
+      })
+    }
+  }
+  function sync(){
+    for(const k of special) el(k).value=data[k]
+    const cb=data.host==='both'
+    const hide={inner:cb,outer:cb,cbInner:!cb,cbOuter:!cb,law:cb,timing:!activeTime(),
+      lag:!activeTime() || data.timing!=='lag',height:data.geometry!=='3d',Q:data.heat!=='eq',
+      prescribed:data.heat==='eq',width:data.sublimation!=='smooth',sublimationKelvin:data.sublimation==='off' && data.view!=='heat',
+      lossTime:data.sublimation==='off',growthTime:data.sublimation==='off'}
+    for(const b of el('tabs').children) b.setAttribute('aria-pressed',String(b.value===data.pane))
+    inputNodes.inner.node.max=(data.outer-0.05).toFixed(2)
+    inputNodes.cbInner.node.max=(data.cbOuter-0.05).toFixed(2)
+    for(const [page,items] of Object.entries(defs)){
+      for(const [key,label,init,min,max,step] of items){
+        const {wrapper,node,out}=inputNodes[key]
+        wrapper.hidden=page!==data.pane || !!hide[key]
+        if(node.value!==String(data[key])) node.value=data[key]
+        if(typeof init!=='string'){
+          out.textContent=controlText(key,data[key],step)
+          node.setAttribute('aria-valuetext',out.textContent)
+        }
+      }
+    }
+    const notes={
+      orbit:'1× playback · 15 seconds per orbit   ·   Stellar symbols enlarged for visibility',
+      disk:(cb?'Radii in units of the binary semimajor axis   ·   ':'')+(data.geometry==='3d'?'Uniform volume density · coplanar':'Uniform line-of-sight column · coplanar'),
+      heat:data.sublimation==='off'?'Sublimation disabled': 'Rim times affect the survival plot only · maps and eclipses use instantaneous survival',
+      sky:'Primary light only   ·   Grey extinction   ·   No scattering or dust emission'
+    }
+    show('context',notes[data.pane])
+    el('front').hidden=data.pane!=='sky'
+    el('threshold-key').hidden=data.sublimation==='off' || data.heat==='fixed'
+    el('lost-key').hidden=data.sublimation==='off'
+    el('cut-key').hidden=!['clip','reject'].includes(data.action)
+  }
+  setupControls()
+  for(const k of special) el(k).addEventListener('change',()=>{
+    const next=el(k).value
+    if(k==='host' && (data.host==='one')!==(next==='one')){
+      const oldR=data.outer, oldInner=data.inner
+      data.outer=data.primaryOuter;data.inner=data.primaryInner
+      data.primaryOuter=oldR;data.primaryInner=oldInner
+    }
+    data[k]=next
+    if(k==='view') data.trace=next==='sky'?'flux':next==='heat'?'temp':'retained'
+    if(k==='trace' && next==='flux') data.view='sky'
+    if(k==='trace' && next==='response'){data.view='mass';data.pane='heat'}
+    sync();redraw(true)
+  })
+  for(const b of el('tabs').children) b.addEventListener('click',()=>{
+    data.pane=b.value
+    if(b.value==='sky'){data.view='sky';data.trace='flux'}
+    if(b.value==='heat'){data.view='heat';data.trace=data.sublimation==='off'?'temp':'response'}
+    if(b.value==='disk' && data.view==='sky'){data.view='mass';data.trace='retained'}
+    sync();redraw(true)
+  })
+  el('play').addEventListener('click',()=>{
+    if(playing){pause();redraw();return}
+    playing=true
+    show('play','Pause')
+    lastTime=performance.now()
+    tick=requestAnimationFrame(advance)
+  })
+  el('phase').addEventListener('input',()=>jump(el('phase').valueAsNumber))
+  el('peri').addEventListener('click',()=>jump(0))
+  el('apo').addEventListener('click',()=>jump(0.5))
+  el('front').addEventListener('click',()=>jump(frontPhase(params())))
+  function scrub(evt){
+    const x=evt.clientX-el('history').getBoundingClientRect().left
+    if(rangeRight>rangeLeft) jump((x-rangeLeft)/(rangeRight-rangeLeft))
+  }
+  el('history').addEventListener('pointerdown',evt=>{
+    if(evt.button!==0) return
+    el('history').setPointerCapture(evt.pointerId)
+    scrub(evt)
+  })
+  el('history').addEventListener('pointermove',evt=>{
+    if(el('history').hasPointerCapture(evt.pointerId)) scrub(evt)
+  })
+  el('history').addEventListener('pointerup',evt=>{
+    if(el('history').hasPointerCapture(evt.pointerId)){scrub(evt)}
+  })
+  sync()
+  colors=palette()
+  redraw(true)
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{
+    colors=palette()
+    redraw()
+  })
+  new ResizeObserver(()=>{if(!root.hidden) redraw()}).observe(root)
+  return pause
 }
 </script>
 </body>
