@@ -1,4 +1,5 @@
 import DustyCult
+import MCMCDiagnosticTools, PosteriorStats
 using DataFrames, Distributions, ForwardDiff, Random, Test
 using Statistics: mean
 
@@ -443,6 +444,195 @@ end
         @test ForwardDiff.derivative(x -> position(e, x).y, time) ≈
             DustyCult.motion_velocity(orbit(e), time).y
     end
+end
+
+@testset "Affine parameters and absolute epochs" begin
+    jd = 2_460_000.0
+    epoch = DustyCult.SceneParameterSpec(:z_t0, :t0, Normal(); transform=:affine, offset=jd, scale=5)
+    @test DustyCult.scene_transform_parameter(epoch, -0.25) == jd - 1.25
+    @test DustyCult.scene_inverse_transform(epoch, jd - 1.25) == -0.25
+    @test ForwardDiff.derivative(x -> DustyCult.scene_transform_parameter(epoch, x), 0.0) == 5
+    shift = DustyCult.SceneParameterSpec(:dt, :t, Normal(); transform=:affine, offset=jd)
+    @test DustyCult.scene_transform_parameter(shift, 0.5) == jd + 0.5
+
+    # A known draw sets the motion epoch while observations keep their Julian dates.
+    obs = DustyCult.ObservationSet(jd .+ [-1.25, 0.5], ones(2), ones(2))
+    spec = DustyCult.SceneFitSpec("epoch", [epoch],
+        p -> DustyCult.LinearMotion(reference_time=p.t0, velocity=(1., 0., 0.));
+        predictor=(motion, data) -> [DustyCult.motion_pose(motion, t).position.x for t in data.time])
+    chain = DataFrame("raw_parameter[1]" => [-0.25])
+    @test DustyCult.scene_samples_table(chain, spec; scale=:sampled).z_t0 == [-0.25]
+    @test DustyCult.scene_samples_table(chain, spec).t0 == [jd - 1.25]
+    @test DustyCult.scene_posterior_predictive_fluxes(chain, spec, obs) == [0. 1.75]
+    @test obs.time == jd .+ [-1.25, 0.5]
+
+    for options in ((; offset=Inf), (; offset=NaN), (; scale=0.), (; scale=-Inf), (; scale=NaN))
+        @test_throws ArgumentError DustyCult.SceneParameterSpec(:x, :y, Normal();
+            transform=:affine, options...)
+    end
+    @test_throws ArgumentError DustyCult.SceneParameterSpec(:x, :y, Normal(); offset=jd)
+end
+
+@testset "Inference" begin
+    # Offset both limits from the model so reversing either inequality fails.
+    obs = DustyCult.ObservationSet(1:4, [1.1, 0.8, 0.8, 1.], [0.1, NaN, 0.2, 0.2]; band="g",
+        censoring=[:none, :upper, :lower, :interval],
+        lower_bound=[NaN, NaN, NaN, 0.9], upper_bound=[NaN, NaN, NaN, 1.1])
+    calibration = DustyCult.PhotometricCalibration(Dict("g" => optical);
+        censoring_uncertainties=Dict("g" => 0.2))
+    data = DustyCult.PhotometricDataset(obs, calibration)
+    @test DustyCult.median_baseline_values(obs) == Dict("g" => 1.1)
+    combined = DustyCult.concatenate_observations(
+        DustyCult.subset_observations(obs, 1:2), DustyCult.subset_observations(obs, 3:4))
+    @test isequal(DustyCult.observation_table(combined), DustyCult.observation_table(obs))
+    dist = Normal(1., 0.2)
+    @test vec(DustyCult.scene_loglikelihood_draws(data, ones(1, 4))) ≈ [
+        logpdf(Normal(1., 0.1), 1.1), logcdf(dist, 0.8), logccdf(dist, 0.8),
+        log(cdf(dist, 1.1) - cdf(dist, 0.9))]
+    @test_throws ArgumentError DustyCult.scene_loglikelihood_draws(obs, ones(1, 4))
+    @test_throws ArgumentError DustyCult.ObservationSet([1.], [0.5], [0.])
+
+    for transform in (:log, :softplus, :bounded)
+        p = DustyCult.SceneParameterSpec(:x, :y, Normal(); transform, lower=0, upper=2)
+        physical = DustyCult.scene_transform_parameter(p, -0.7)
+        @test DustyCult.scene_inverse_transform(p, physical) ≈ -0.7
+    end
+
+    # Windows select by time, including simultaneous measurements in different bands.
+    rows = DustyCult.ObservationSet([0., 1., 1., 2.], [1., 0.9, 0.8, 1.], fill(0.1, 4);
+        band=["g", "g", "r", "g"])
+    window = DustyCult.EventWindow("a", "1", 0.5, 1.5)
+    @test DustyCult.slice_event_window(rows, window).band == ["g", "r"]
+    overlapping = DustyCult.EventWindow("a", "2", 1., 2.)
+    other_target = DustyCult.EventWindow("b", "2", 1.6, 2.5)
+    @test_throws ArgumentError DustyCult.EventWindowSet([window, overlapping])
+    @test_throws ArgumentError DustyCult.EventWindowSet([window, other_target])
+    windows = DustyCult.EventWindowSet([DustyCult.EventWindow("a", "2", 1.6, 2.5), window])
+    @test DustyCult.event_membership(rows, windows) == [nothing, ("a", "1"), ("a", "1"), ("a", "2")]
+end
+
+@testset "Chain diagnostics and PSIS-LOO" begin
+    # Shuffle the table so both the chain IDs and the iteration numbers matter.
+    rng = MersenneTwister(64)
+    x = randn(rng, 128, 4) .+ [0. 3. 0. 3.]
+    order = randperm(rng, length(x))
+    source = DataFrame(iter=repeat(1:128, 4), chain=repeat(1:4; inner=128))[order, :]
+    samples = DataFrame(depth=vec(x)[order])
+    rows = DustyCult._chain_rows(source)
+    @test samples.depth[rows] == x
+    d = only(eachrow(DustyCult._parameter_diagnostics(samples, rows)))
+    @test d.rhat > 1.3
+    @test d.rhat ≈ MCMCDiagnosticTools.rhat(x)
+    @test d.ess_bulk ≈ MCMCDiagnosticTools.ess(x; kind=:bulk)
+    @test d.ess_tail ≈ MCMCDiagnosticTools.ess(x; kind=:tail)
+    @test d.mcse ≈ MCMCDiagnosticTools.mcse(x)
+
+    obs = DustyCult.ObservationSet(1:6, [0.74, 0.83, 0.75, 0.72, 0.80, 0.78], fill(0.1, 6))
+    level = DustyCult.SceneParameterSpec(:log_level, :level, Normal(-0.25, 0.2); transform=:log)
+    spec = DustyCult.SceneFitSpec("level", [level], p -> p.level;
+        predictor=(v, data) -> fill(v, length(data)))
+    runfit(n) = DustyCult.fit_scene(obs, spec; n_samples=96, n_adapt=64, n_chains=2,
+        n_predictive_draws=n, progress=false, rng=MersenneTwister(271))
+    fit, no_plot = runfit(3), runfit(nothing)
+    @test fit.samples == no_plot.samples
+    @test size(fit.predictive_fluxes) == (3, 6)
+    @test isnothing(no_plot.pointwise_loglikelihood)
+    @test size(fit.chain_rows) == (96, 2)
+    chain = DataFrame(fit.chain)
+    for c in 1:2
+        indices = fit.chain_rows[:, c]
+        @test all(==(c), chain.chain[indices])
+        @test issorted(chain.iter[indices])
+    end
+    values = fit.samples.level[fit.chain_rows]
+    @test fit.diagnostics.parameter == ["level"]
+    @test only(fit.diagnostics.mcse) ≈ MCMCDiagnosticTools.mcse(values)
+    expected = [logpdf(Normal(values[i, c], obs.uncertainty[j]), obs.value[j])
+        for i in 1:96, c in 1:2, j in 1:6]
+    @test DustyCult.scene_pointwise_loglikelihoods(fit) ≈ expected
+    @test DustyCult.scene_pointwise_loglikelihoods(no_plot) ≈ expected
+    reference = PosteriorStats.loo(expected)
+    scores = DustyCult.compare_scene_fits(Dict("plotted" => fit, "unplotted" => no_plot))
+    @test scores.n_draws == [192, 192]
+    @test scores.delta_looic == scores.delta_waic == [0., 0.]
+    @test scores.elpd_loo[1] ≈ reference.estimates.elpd
+    @test scores.elpd_loo_se[1] ≈ reference.estimates.se_elpd
+    @test scores.p_loo[1] ≈ reference.estimates.p
+    @test scores.pareto_k_max[1] ≈ maximum(reference.pointwise.pareto_shape)
+    @test scores.loo_reliable[1] == all(<=(0.7), reference.pointwise.pareto_shape)
+
+    groups = ["b", "a", "b", "a", "b", "a"]
+    grouped = DustyCult.scene_grouped_information_criteria(fit, groups)
+    @test grouped.labels == ["b", "a"]
+    @test size(grouped.log_likelihood) == (96, 2, 2)
+    @test grouped.log_likelihood[:, :, 1] ≈ dropdims(sum(expected[:, :, 1:2:end]; dims=3); dims=3)
+    @test DustyCult.scene_psis_loo_input(no_plot; groups).log_likelihood == grouped.log_likelihood
+    group_loo = PosteriorStats.loo(grouped.log_likelihood)
+    @test grouped.per_group.elpd_loo ≈ group_loo.pointwise.elpd
+    @test grouped.per_group.pareto_k ≈ group_loo.pointwise.pareto_shape
+    @test grouped.summary.grouped_elpd_loo ≈ group_loo.estimates.elpd
+    @test_throws ArgumentError DustyCult.scene_grouped_loglikelihoods(fit, groups[1:3])
+end
+
+@testset "Model evidence" begin
+    obs = DustyCult.ObservationSet([0.], [0.], [1.])
+    x = DustyCult.SceneParameterSpec(:x, :x, Normal(0., 0.25))
+    centered = DustyCult.SceneFitSpec("base", [x], p -> [p.x]; predictor=(v, _) -> v)
+    shifted = DustyCult.SceneFitSpec("base", [x], p -> [p.x + 4]; predictor=(v, _) -> v)
+    models = Dict("shifted" => shifted, "centered" => centered)
+    result = DustyCult.compare_scene_evidence(obs, models; n_prior_draws=128, rng=MersenneTwister(42))
+    table = result.comparison
+    @test table.model == ["centered", "shifted"]
+    @test table.delta_log_evidence ≈ table.log_evidence .- maximum(table.log_evidence)
+    @test sum(table.equal_prior_probability) ≈ 1
+    @test table.reliable == [true, false]
+
+    # The same seed and alphabetical evaluation order reproduce the individual estimates.
+    rng = MersenneTwister(42)
+    for row in eachrow(table)
+        single = DustyCult.estimate_scene_log_evidence(obs, models[row.model]; n_prior_draws=128, rng)
+        @test result.estimates[row.model].summary.model == row.model
+        @test result.estimates[row.model].log_likelihood == single.log_likelihood
+        @test row.log_evidence == single.summary.log_evidence
+        @test row.log_evidence_se == single.summary.log_evidence_se
+        @test row.effective_samples == single.summary.effective_samples
+    end
+    @test_throws ArgumentError DustyCult.compare_scene_evidence(obs, empty(models))
+    @test_throws ArgumentError DustyCult.compare_scene_evidence(obs, Dict(" " => centered))
+    @test_throws MethodError DustyCult.compare_scene_evidence(obs, [centered, shifted])
+end
+
+@testset "Integration" begin
+    # One short seeded fit checks that each prediction and likelihood use the same posterior row.
+    obs = DustyCult.ObservationSet([0., 0.1, 1., 1.1], [0.7, 0.71, 0.76, 0.77],
+        fill(0.05, 4); band="g")
+    calibration = DustyCult.PhotometricCalibration(Dict("g" => optical))
+    data = DustyCult.PhotometricDataset(obs, calibration)
+    peak = DustyCult.SceneParameterSpec(:log_peak, :peak, Normal(-0.5, 0.4); transform=:log)
+    spec = DustyCult.SceneFitSpec("cloud", [peak], p -> cloud_scene(p.peak))
+    fit = DustyCult.fit_scene(data, spec; n_samples=9, n_adapt=5, n_chains=1, n_predictive_draws=5,
+        max_depth=4, progress=false, rng=MersenneTwister(76))
+    @test fit.render_settings == cloud_scene(0.7).settings
+    @test length(unique(fit.predictive_draw_indices)) == 5
+    predictions = stack(fit.predictive_draw_indices; dims=1) do row
+        DustyCult.predict_observations(cloud_scene(fit.samples.peak[row]), data)
+    end
+    @test fit.predictive_fluxes ≈ predictions
+    @test fit.pointwise_loglikelihood ≈ logpdf.(Normal.(predictions, obs.uncertainty'), obs.value')
+
+    # A copy should tie in WAIC. Changing a measurement or the response curve invalidates it.
+    copied = deepcopy(data)
+    other = merge(fit, (; observations=copied))
+    @test ismissing(only(fit.diagnostics.rhat))
+    @test ismissing(only(fit.diagnostics.ess_bulk))
+    scores = DustyCult.compare_scene_fits([fit, other])
+    @test scores.delta_waic == [0., 0.]
+    @test !any(scores.loo_reliable)  # Too few draws to fit the Pareto tail.
+    copied.observations.value[2] += 0.1
+    @test_throws ArgumentError DustyCult.compare_scene_fits([fit, other])
+    copied.observations.value[2] = obs.value[2]
+    copied.calibration.bandpasses["g"].throughput[1] += 0.01
+    @test_throws ArgumentError DustyCult.compare_scene_fits([fit, other])
 end
 
 include("volumes.jl")

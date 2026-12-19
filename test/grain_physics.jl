@@ -162,4 +162,34 @@ end
     @test column(mixed) ≈ 2*(1-roots(1)+roots(-1)) atol=1e-6
 end
 
+@testset "Fitting a grain population in 2D and 3D" begin
+    wave = [100.,400.,600.,2000.,1e4,1e5]
+    sizes = [0.001,0.01,0.1,1.]
+    a = D.GrainOptics(wave,sizes, [1+2000r/(λ+100r) for λ in wave,r in sizes],zeros(6,4))
+    b = D.GrainOptics(wave,sizes, [1+λ/(λ+1e4r) for λ in wave,r in sizes],fill(0.1,6,4))
+    band = D.Bandpass("V",[450.,550.,650.],[0.25,1.,0.2])
+    obs = D.PhotometricDataset(D.ObservationSet([0.],[0.82],[0.05];band="V"),
+                                D.PhotometricCalibration(Dict("V"=>band)))
+    params = [D.SceneParameterSpec(n,n,Normal()) for n in (:f,:amin,:amax,:q)]
+    for field in (screen,cylinder)
+        function builder(p)
+            mat = D.GrainPopulation((a=a,b=b);composition=(a=p.f,b=1-p.f),
+                                    a_min=p.amin,a_max=p.amax,q=p.q)
+            scene(field,mat;motion=D.StaticMotion(z=1.5),
+                  sublimation=D.DustSublimation(260.;width=50.))
+        end
+        spec = D.SceneFitSpec("grains",params,builder)
+        inputs = D._prepare_fit(obs,spec)
+        score(x) = D._scene_score(spec,D.build_scene_from_parameters(spec,x,obs),obs,inputs)
+        x = [0.65,0.006,0.4,3.5]
+        g = FD.gradient(score,x)
+        @test all(t -> isfinite(t) && !iszero(t),g)
+        for j in eachindex(x)
+            dx = zeros(4)
+            dx[j] = 1e-5*x[j]
+            @test g[j] ≈ (score(x+dx)-score(x-dx))/(2dx[j]) rtol=1e-5
+        end
+    end
+end
+
 end # module

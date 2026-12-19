@@ -207,4 +207,22 @@ end
     @test D.scene_band_flux(pair,0.,band) ≈ separate(pair) rtol=1e-12
 end
 
+@testset "Volumetric photometric likelihood" begin
+    template = [0.8,1.75,0.35,1.32,0.127]
+    build(p) = moving_disk([p.column,template[2:end]...])
+    spec = D.SceneFitSpec("3d", [D.SceneParameterSpec(:raw,:column,Normal();transform=:log)], build)
+    dataset(y) = D.PhotometricDataset(
+        D.ObservationSet([-1.,0.,1.], y, fill(0.02,3); band="b"),
+        D.PhotometricCalibration(Dict("b"=>band)))
+    obs = dataset(D.predict_observations(moving_disk(template), dataset(ones(3))))
+    inputs = D._prepare_fit(obs,spec)
+    function loglik(x)
+        model = D.build_scene_from_parameters(spec,[x],obs)
+        pred = D._predict_scene(spec,model,obs,inputs.photometry)
+        D._scene_total_loglikelihood(inputs.likelihood,pred)
+    end
+    @test loglik(log(0.8)) > loglik(log(0.5))
+    @test FD.derivative(loglik,log(0.5)) > 0
+end
+
 end # module

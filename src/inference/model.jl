@@ -1,0 +1,130 @@
+using ADTypes: AutoForwardDiff
+using Distributions: Normal, logpdf, logcdf, logccdf
+using Random
+import Turing
+
+_fit_windows(::SceneFitSpec) = nothing
+
+function _prepare_prediction(observations, spec)
+    if observations isa PhotometricDataset && spec.predictor === _default_scene_predictor
+        return _prepare_photometry(observations, _fit_windows(spec))
+    end
+    nothing
+end
+
+function _predict_scene(spec, scene, observations, photometry)
+    if photometry !== nothing && scene isa Union{PhysicalScene,EventSceneSeries}
+        return _predict_photometry(scene, observations, photometry)
+    end
+    predict_scene(spec, scene, observations)
+end
+
+function _prepare_fit(observations, spec)
+    likelihood = _prepare_likelihood(observations)
+    isempty(likelihood.valid_indices) && throw(ArgumentError("scene likelihood has no usable observations"))
+    (; likelihood, photometry=_prepare_prediction(observations, spec))
+end
+
+"""Construct a Turing model with fixed observation inputs and one scene per draw."""
+scene_family_model(observations, spec::SceneFitSpec) =
+    _scene_model(observations, spec, _prepare_fit(observations, spec))
+
+Turing.@model function _scene_model(observations, spec::SceneFitSpec, inputs)
+    raw_parameter = Vector{Real}(undef, length(spec.parameters))
+    for index in eachindex(spec.parameters)
+        raw_parameter[index] ~ spec.parameters[index].prior
+    end
+    scene = build_scene_from_parameters(spec, raw_parameter, observations)
+    Turing.@addlogprob! _scene_score(spec, scene, observations, inputs)
+end
+
+function _scene_score(spec, scene, observations, inputs)
+    _gravity_allowed(scene) || return -Inf
+    modeled = _predict_scene(spec, scene, observations, inputs.photometry)
+    _scene_total_loglikelihood(inputs.likelihood, modeled)
+end
+
+"""Sample with ForwardDiff NUTS by default, or pass a custom Turing sampler."""
+sample_scene(observations, spec::SceneFitSpec; kwargs...) =
+    _sample_model(scene_family_model(observations, spec); kwargs...).chain
+
+function _sample_model(
+    model;
+    n_samples=1000,
+    n_adapt=1000,
+    n_chains=4,
+    parallel=Turing.MCMCSerial(),
+    progress=true,
+    target_accept=0.8,
+    max_depth=10,
+    sampler=nothing,
+    adtype=AutoForwardDiff(),
+    rng=Random.default_rng(),
+    kwargs...,
+)
+    algorithm = sampler === nothing ? Turing.NUTS(target_accept; adtype, max_depth) : sampler
+    chain = Turing.sample(rng, model, algorithm, parallel, n_samples, n_chains;
+        num_warmup=n_adapt, discard_initial=n_adapt, progress, kwargs...)
+    configuration = (;
+        n_samples, n_adapt, n_chains, parallel, progress,
+        sampler=sampler === nothing ? (; type="Turing.NUTS", target_accept, max_depth, adtype) : sampler,
+        rng_type=string(typeof(rng)), rng_state_recorded=false, extra_keywords=(; kwargs...),
+    )
+    (; chain, configuration)
+end
+
+_point_loglikelihood(point, modeled) = _scene_point_loglikelihood(
+    point.kind, modeled, point.observed, point.error, point.lower, point.upper,
+)
+
+function _scene_total_loglikelihood(likelihood, modeled)
+    length(modeled) == likelihood.n_rows || throw(ArgumentError(
+        "predict_observations must return one value per observation row",
+    ))
+    total = 0.0
+    for (index, point) in zip(likelihood.valid_indices, likelihood.points)
+        total += _point_loglikelihood(point, modeled[index])
+    end
+    total
+end
+
+function _scene_point_loglikelihood(kind, modeled, observed, error, lower, upper)
+    kind === :none && return logpdf(Normal(modeled, error), observed)
+
+    distribution = Normal(modeled, error)
+    if kind === :upper
+        logcdf(distribution, upper)
+    elseif kind === :lower
+        logccdf(distribution, lower)
+    elseif kind === :interval
+        _scene_interval_logprobability(distribution, lower, upper, modeled)
+    else
+        throw(ArgumentError("unsupported observation censoring kind: $kind"))
+    end
+end
+
+"""Stable log probability for an interval under a continuous distribution."""
+function _scene_interval_logprobability(distribution, lower, upper, location)
+    lower <= upper || throw(ArgumentError("interval-censoring lower bound exceeds upper bound"))
+    lower == upper && return -Inf
+
+    # Subtract the smaller same-tail probabilities.  Using CDF values for an
+    # interval far above the location subtracts two numbers rounded to one;
+    # the complementary-CDF representation retains the tail probability.
+    if lower >= location
+        _scene_logdiffexp(
+            logccdf(distribution, lower),
+            logccdf(distribution, upper),
+        )
+    else
+        _scene_logdiffexp(
+            logcdf(distribution, upper),
+            logcdf(distribution, lower),
+        )
+    end
+end
+
+function _scene_logdiffexp(log_x, log_y)
+    log_x > log_y || return -Inf
+    log_x + log1p(-exp(log_y - log_x))
+end

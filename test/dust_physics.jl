@@ -261,4 +261,25 @@ end
     @test emission(illuminated(3.2)) > emission(illuminated(0.8)) > 0
 end
 
+@testset "Gravity rejection in photometric inference" begin
+    obs = D.PhotometricDataset(D.ObservationSet([0.],[0.9],[0.1];band="blue"),
+        D.PhotometricCalibration(Dict("blue"=>blue)))
+    for field in (r -> D.FiniteDiskDensity(radius=r),r -> D.CylindricalDisk3D(radius=r,half_height=0.2))
+        build(p) = scene(field(p.radius);motion=D.StaticMotion(z=1.),
+            gravity=D.GravityConstraint(outer_radius=1.,mode=:reject),equilibrium=heating,
+            sublimation=D.DustSublimation(threshold;width=20.))
+        param = D.SceneParameterSpec(:log_radius,:radius,Normal();transform=:log)
+        spec = D.SceneFitSpec("test gravity",[param],build)
+        inputs = D._prepare_fit(obs,spec)
+        @test isfinite(D._scene_score(spec,build((radius=0.9,)),obs,inputs))
+        @test D._scene_score(spec,build((radius=1.1,)),obs,inputs) == -Inf
+        window = D.EventWindow("star","a",-1.,1.)
+        series = D.EventSceneSeries([window],Dict(("star","a")=>build((radius=1.1,))))
+        @test D._scene_score(spec,series,obs,inputs) == -Inf
+        evidence = D.estimate_scene_log_evidence(obs,spec; n_prior_draws=40,rng=MersenneTwister(17))
+        @test 0 < evidence.summary.n_zero_likelihood < 40
+        @test isfinite(evidence.summary.log_evidence)
+    end
+end
+
 end # module

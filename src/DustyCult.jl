@@ -35,7 +35,11 @@ include("scene/dust.jl")
 include("scene/transfer.jl")
 include("scene/render.jl")
 
+include("inference/spec.jl")
 include("inference/observations.jl")
+include("inference/model.jl")
+include("inference/posterior.jl")
+include("inference/comparison.jl")
 include("inference/windows.jl")
 
 end
