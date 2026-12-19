@@ -1,0 +1,1852 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DustyCult · 2D and 3D dust models</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --v-dark: #161721;
+      --v-light: #fff;
+      --foreground: light-dark(var(--v-dark),var(--v-light));
+      --background: light-dark(var(--v-light),var(--v-dark));
+      --v-ink: color-mix(in srgb,var(--foreground) 80%,var(--background));
+      --border: color-mix(in srgb,var(--foreground) 20%,var(--background));
+      --purple: #7651cb;
+      --red: #e44747;
+      --orange: #ff952e;
+      --yellow: #ffda56;
+      --viz-series-1: light-dark(#176ace,#69afff);
+      --viz-series-2: #f78032;
+      --viz-series-4: #e14477;
+      --viz-series-5: #8658cb;
+    }
+    body {
+      margin: auto;
+      max-width: 1280px;
+      padding: clamp(12px,2vw,28px);
+      font: 15px system-ui, sans-serif;
+      color: var(--foreground);
+      background: var(--background);
+      accent-color: var(--viz-series-1);
+    }
+    [hidden] { display:none !important; }
+    header {
+      display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+      gap:10px; padding-bottom:14px; border-bottom:1px solid var(--border); margin-bottom:16px;
+    }
+    h1, h2, h3 { margin:0; font-size:1.1em; font-weight:600; }
+    h1 { font-size:1.4em; }
+    hr { border:0; border-top:1px solid var(--border); }
+    button, select {
+      font: inherit;
+      font-size: 14px;
+      padding: 5px 10px;
+      cursor: pointer;
+      background: var(--background);
+      color: inherit;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+    }
+    button:hover, select:hover { border-color:var(--v-ink); }
+    button[aria-pressed="true"] {
+      color: var(--viz-series-1);
+      border-color: currentColor;
+      background: color-mix(in srgb,currentColor 9%,var(--background));
+    }
+    .viz-row { display:flex; flex-wrap:wrap; gap:6px; }
+    .v-choice button, .dc-model button { width:100%; padding-inline:2px; }
+    .dc-model canvas { cursor:pointer; }
+    #dc-main { cursor:crosshair; }
+    #dc-play { display:flex; gap:6px; align-items:center; justify-content:center; min-width:80px; }
+    #dc-play span { font-size:11px; }
+    select { max-width:100%; min-width:0; }
+    @media (max-width:400px) {
+      .v-choice button, .dc-model button { font-size:13px; }
+    }
+    .form-label { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:3px 8px; font-size:14px; }
+    .form-range { grid-column:1/-1; width:100%; min-width:0; margin:0; cursor:pointer; }
+    .text-small { font-size:13px; }
+    .v-choice canvas { cursor:pointer; }
+    #vol-mesh { cursor:grab; }
+    #vol-mesh:active { cursor:grabbing; }
+    #vol-star, #vol-curve { cursor:crosshair; }
+    .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+
+    /* Projected screens */
+    #dustycult-fields {
+      --dc-night: var(--v-dark);
+      --dc-day: var(--v-light);
+      --dc-ink: color-mix(in srgb, var(--foreground) 76%, var(--background));
+      container-type: inline-size;
+      font-variant-numeric: tabular-nums;
+    }
+    #dustycult-fields .dc-heading {
+      display: flex; align-items: center; gap: 10px 28px; flex-wrap: wrap;
+      margin-bottom: 15px;
+    }
+    #dustycult-fields .dc-scale {
+      display: grid; align-items: center; grid-template-columns: auto minmax(135px,1fr);
+      flex: 1 0 min(100%, 258px); max-width: 418px; gap: 14px;
+    }
+    #dustycult-fields .dc-key { margin: 0 9px 0 4px; min-width: 0; }
+    #dustycult-fields .dc-key canvas { display: block; height: 9px; width: 100%; border-radius: 3px; }
+    #dustycult-fields .dc-ticks { position: relative; height: 18px; color: var(--dc-ink); font-size: 11px; }
+    #dustycult-fields .dc-ticks span { position: absolute; top: 2px; transform: translateX(-50%); }
+    #dustycult-fields .dc-gallery {
+      display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 10px 12px;
+    }
+    #dustycult-fields .dc-model { display: grid; grid-template-rows: auto 1fr; min-width: 0; gap: 4px; align-items: center; justify-items: center; }
+    #dustycult-fields .dc-region { display: block; width: 100%; min-width: 0; aspect-ratio: 5 / 3; border-radius: 5px; }
+    #dustycult-fields .dc-time { display: grid; grid-template-columns: max-content minmax(0,1fr) max-content; align-items: center; gap: 16px; margin: 12px 0 10px; }
+    #dustycult-fields .dc-lab {
+      display: grid; grid-template-columns: minmax(0,1.53fr) minmax(304px,1fr); gap: 12px 24px;
+      align-items: start; margin-top: 12px;
+    }
+    #dustycult-fields .dc-plot { position: relative; margin: 2px 5px 0 38px; min-width: 0; }
+    #dustycult-fields .dc-plane { position: relative; }
+    #dustycult-fields .dc-yaxis { position: absolute; right: calc(100% + 6px); top: 0; height: 100%; width: 15px; font-size: 11px; color: var(--dc-ink); }
+    #dustycult-fields .dc-yaxis span { position: absolute; right: 0; transform: translateY(-50%); }
+    #dustycult-fields .dc-ylabel { position: absolute; left: -38px; top: 50%; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl; }
+    #dustycult-fields .dc-xlabel { text-align: center; }
+    #dustycult-fields .dc-lens { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    #dustycult-fields .dc-point { position: absolute; transform: translate(-50%, -50%); width: 10px; height: 10px; border: 1.5px solid var(--dc-day); box-shadow: 0 0 0 1px var(--dc-night); border-radius: 50%; }
+    #dustycult-fields .dc-value { position: absolute; left: 8px; background: var(--background); color: var(--foreground); border-radius: 5px; padding: 4px 8px; }
+    #dustycult-fields .dc-description { min-width: 0; display: grid; gap: 11px; }
+    #dustycult-fields .dc-caption { color: var(--dc-ink); }
+    #dustycult-fields .dc-components { display: grid; grid-template-columns: repeat(var(--dc-n),minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    #dustycult-fields .dc-part { text-align: center; display: grid; align-content: start; justify-items: center; min-width: 0; gap: 4px; }
+    #dustycult-fields .dc-part canvas { max-width: 148px; }
+    #dustycult-fields .dc-params { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
+    #dustycult-fields .dc-readout { display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: 6px; }
+    #dustycult-fields .dc-track { margin: 12px 0 0 0; }
+    #dustycult-fields #dc-profile { width: 100%; height: 103px; display: block; }
+    #dustycult-fields .dc-support { min-width: 0; }
+    #dustycult-fields .dc-heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    @container (min-width: 1240px) {
+      #dustycult-fields .dc-params { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 22px; }
+      #dustycult-fields .dc-part canvas { max-width: 205px; }
+    }
+    @container (max-width: 850px) {
+      #dustycult-fields .dc-lab { grid-template-columns: minmax(0,1.36fr) minmax(280px,1fr); column-gap: 18px; }
+      #dustycult-fields .dc-gallery { gap: 10px 7px; }
+    }
+    @container (max-width: 706px) {
+      #dustycult-fields .dc-gallery { display: flex; flex-wrap: wrap; justify-content: center; }
+      #dustycult-fields .dc-model { width: calc((100% - 21px)/4); }
+      #dustycult-fields .dc-lab { grid-template-columns: minmax(0,1fr); }
+    }
+    @container (max-width: 558px) {
+      #dustycult-fields .dc-time { grid-template-columns: max-content minmax(0,1fr); gap: 8px 12px; }
+      #dustycult-fields #dc-tools { grid-column: 1 / -1; justify-self: center; }
+      #dustycult-fields .dc-heading { gap: 7px; }
+      #dustycult-fields .dc-scale { flex-basis: 100%; max-width: none; }
+    }
+    @container (max-width: 418px) {
+      #dustycult-fields .dc-gallery { gap: 7px 5px; }
+      #dustycult-fields .dc-model { width: calc((100% - 10px)/3); }
+      #dustycult-fields .dc-time { gap: 10px; }
+      #dustycult-fields .dc-scale { gap: 8px; }
+    }
+
+    /* Dust volumes */
+    #dc-volume {
+      font-variant-numeric: tabular-nums;
+      container-type: inline-size;
+      line-height: 1.35;
+    }
+    #dc-volume .v-mast { display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;margin-bottom:14px; }
+    #dc-volume .v-flex { display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap; }
+    #dc-volume .v-family { display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px; }
+    #dc-volume .v-choice { display:grid;grid-template-rows:auto 1fr;min-width:0;gap:5px; }
+    #dc-volume canvas { display:block; min-width:0; width:100%; }
+    #dc-volume .v-choice canvas { aspect-ratio: 1.75; border-radius:6px; }
+    #dc-volume .v-model { margin:14px 0 10px; }
+    #dc-volume .v-model h2 { overflow-wrap:anywhere; }
+    #dc-volume .v-views { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px; }
+    #dc-volume .v-box { display:grid;grid-template-rows:32px auto;min-width:0;gap:4px; }
+    #dc-volume .v-pane { position:relative;aspect-ratio:4/3;min-width:0; }
+    #dc-volume .v-pane canvas { width:100%;height:100%;position:absolute;inset:0;border-radius:7px;touch-action:none; }
+    #dc-volume .v-legend { width:min(54%,198px);margin:0 9px 0 2px;align-self:end; }
+    #dc-volume #vol-key {height:7px;border-radius:3px;}
+    #dc-volume .v-ticks { position:relative; height:18px; font-size:11px; color:var(--v-ink); }
+    #dc-volume .v-ticks span { position:absolute;top:1px;transform:translateX(-50%); }
+    #dc-volume .v-note { color:var(--v-ink); }
+    #dc-volume .v-cam { display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto;gap:12px 18px;align-items:center;margin:12px 0; }
+    #dc-volume .v-bottom { display:grid;grid-template-columns:minmax(0,1.38fr) minmax(290px,1fr);gap:20px 28px;margin-top:14px; }
+    #dc-volume .v-block {min-width:0;}
+    #dc-volume .v-sub { margin-top:7px; }
+    #dc-volume .v-scan { aspect-ratio: 2.82; min-height:146px;max-height:247px; width:100%;position:relative; }
+    #dc-volume #vol-curve { position:absolute;inset:0;height:100%;touch-action:none; }
+    #dc-volume .v-line { display:inline-block;height:0;width:17px;vertical-align:middle;margin-right:5px;border-top:2px solid var(--viz-series-1); }
+    #dc-volume .v-line.v-past {border-top:2px dashed var(--v-ink);}
+    #dc-volume .v-controls { display:grid;gap:7px; min-width:0; }
+    #dc-volume .v-controls > div, #dc-volume .v-cam > div {min-width:0;}
+    #dc-volume .v-lineup { margin:9px 0; }
+    #dc-volume .v-facts { display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;margin-top:9px; }
+    #dc-volume #vol-groups:not(:empty) {margin:8px 0 10px;}
+    #dc-volume #vol-settings { margin-top:8px; }
+    @container (min-width:1240px) {
+      #dc-volume .v-controls {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px;}
+      #dc-volume .v-bottom {grid-template-columns:1fr 1fr;}
+    }
+    @container (max-width:745px) {
+      #dc-volume .v-family {gap:8px 6px;}
+      #dc-volume .v-views {gap:10px;}
+      #dc-volume .v-bottom {grid-template-columns:minmax(0,1.15fr) minmax(248px,1fr);gap:18px;}
+    }
+    @container (max-width:642px) {
+      #dc-volume .v-family {grid-template-columns:repeat(3,minmax(0,1fr));}
+      #dc-volume .v-bottom {grid-template-columns:minmax(0,1fr);}
+      #dc-volume .v-cam {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;}
+      #dc-volume #vol-snaps { grid-column:1/-1; justify-self:center; }
+      #dc-volume .v-box {grid-template-rows:50px auto;}
+    }
+    @container (max-width:525px) {
+      #dc-volume .v-views {grid-template-columns:minmax(0,1fr);}
+      #dc-volume .v-box {grid-template-rows:32px auto;}
+      #dc-volume .v-cam {grid-template-columns:minmax(0,1fr);}
+      #dc-volume .v-family {gap:10px 5px;}
+    }
+  </style>
+</head>
+<body>
+<header>
+  <h1>DustyCult</h1>
+  <div class="viz-row" id="models" role="group" aria-label="Dust models">
+    <button type="button" aria-controls="dustycult-fields" aria-pressed="true">2D screens</button>
+    <button type="button" aria-controls="dc-volume" aria-pressed="false">3D volumes</button>
+  </div>
+</header>
+<main>
+<section id="dustycult-fields" aria-label="2D screens">
+  <div class="dc-heading">
+    <h2>Projected dust column</h2>
+    <div class="dc-scale text-small" aria-label="Shared logarithmically stretched color scale from zero to four or more arbitrary column units">
+      <span>Σ [arb. units]</span>
+      <div class="dc-key">
+        <canvas width="512" height="1" id="dc-gradient" aria-hidden="true"></canvas>
+        <div class="dc-ticks" id="dc-legend"></div>
+      </div>
+    </div>
+  </div>
+  <div class="dc-gallery" id="dc-gallery" role="group" aria-label="Projected fields at the same scale and time"></div>
+  <div class="dc-time">
+    <button type="button" class="btn btn-primary" id="dc-play"><span aria-hidden="true">▶</span> Play</button>
+    <div class="viz-controls">
+      <label class="form-label" for="dc-t">
+        <span>Time [d]</span><output id="dc-time-value" for="dc-t" class="tabular-nums">3.73</output>
+        <input id="dc-t" class="form-range" min="0" max="8" step="0.01" type="range" value="3.73">
+      </label>
+    </div>
+    <div id="dc-tools" class="viz-row" role="group" aria-label="Field operations"></div>
+  </div>
+  <hr>
+  <div class="dc-heading-row" aria-live="polite">
+    <h3 id="dc-name"></h3>
+    <span id="dc-recipe" class="dc-caption text-small"></span>
+  </div>
+  <div class="dc-lab">
+    <div class="dc-support">
+    <div class="dc-plot">
+      <div class="dc-plane">
+        <canvas id="dc-main" class="dc-region" role="img" aria-label="Selected column density in the sky plane"></canvas>
+        <div class="dc-lens" id="dc-lens" hidden>
+          <span class="dc-point" id="dc-point"></span><span class="dc-value text-small" id="dc-value"></span>
+        </div>
+        <div class="dc-yaxis"><span style="top:22.222%">1</span><span style="top:50%">0</span><span style="top:77.778%">−1</span></div>
+        <div class="dc-ylabel text-small">y [R★]</div>
+      </div>
+      <div class="dc-ticks"><span style="left:0%">−3</span><span style="left:16.667%">−2</span><span style="left:33.333%">−1</span><span style="left:50%">0</span><span style="left:66.667%">1</span><span style="left:83.333%">2</span><span style="left:100%">3</span></div>
+      <div class="dc-xlabel text-small">x [R★]</div>
+    </div>
+      <div class="dc-track" id="dc-track" hidden>
+        <div class="dc-readout text-small"><span id="dc-profile-name"></span><span id="dc-profile-value" class="tabular-nums"></span></div>
+        <canvas id="dc-profile" role="img" aria-label="Model profile"></canvas>
+      </div>
+      <div class="dc-components" id="dc-parts"></div>
+    </div>
+    <div class="dc-description">
+      <div id="dc-groups" class="viz-row"></div>
+      <div class="dc-params" id="dc-params" role="group" aria-label="Density parameters"></div>
+    </div>
+  </div>
+  <span id="dc-pigment" class="sr-only" aria-hidden="true"></span>
+  <div class="sr-only" id="dc-live" aria-live="polite"></div>
+</section>
+<section id="dc-volume" aria-label="3D volumes" hidden>
+  <div class="v-mast">
+    <h2>Volume density</h2>
+    <button type="button" class="btn btn-sm" id="vol-custom">Custom example</button>
+  </div>
+  <div class="v-family" id="vol-gallery" role="group" aria-label="Built-in volume families"></div>
+  <div class="v-model v-flex">
+    <h3 id="vol-name" aria-live="polite"></h3>
+    <div id="vol-presets" class="viz-row" role="group" aria-label="Model variant"></div>
+  </div>
+  <div class="v-views">
+    <div class="v-box">
+      <div class="v-flex">
+        <span>3D shape</span>
+        <span id="vol-surface" class="text-small v-note"></span>
+      </div>
+      <div class="v-pane">
+        <canvas id="vol-mesh" class="cursor-interaction" role="img" aria-label="Rotatable dust geometry"></canvas>
+      </div>
+    </div>
+    <div class="v-box">
+      <div class="v-flex">
+        <span>Column Σ <span class="text-small v-note">[arb.]</span></span>
+        <div class="v-legend" aria-label="Projected column density from zero to eight or more, logarithmically stretched">
+          <canvas id="vol-key" width="512" height="1" aria-hidden="true"></canvas>
+          <div id="vol-ticks" class="v-ticks"></div>
+        </div>
+      </div>
+      <div class="v-pane">
+        <canvas id="vol-sky" role="img" aria-label="Projected dust column"></canvas>
+        <canvas id="vol-star" class="cursor-interaction" aria-hidden="true"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="v-cam">
+    <div id="vol-tilt"></div>
+    <div id="vol-az"></div>
+    <div id="vol-snaps" class="viz-row" role="group" aria-label="View along a principal direction">
+      <button class="btn btn-sm" type="button" id="vol-face">Face-on</button>
+      <button class="btn btn-sm" type="button" id="vol-edge">Edge-on</button>
+    </div>
+  </div>
+  <hr>
+  <div class="v-bottom">
+    <div class="v-block">
+      <div class="v-flex">
+        <h3>Stellar scan</h3>
+        <button class="btn btn-sm" type="button" id="vol-pin">Pin curve</button>
+      </div>
+      <div class="v-facts text-small">
+        <span><span class="v-line"></span><span id="vol-current"></span></span>
+        <span id="vol-reference" hidden><span class="v-line v-past"></span><span id="vol-pinned"></span></span>
+      </div>
+      <div class="v-scan">
+        <canvas id="vol-curve" role="img" class="cursor-interaction" aria-label="Relative flux versus stellar position"></canvas>
+      </div>
+      <div class="v-flex v-lineup text-small">
+        <span id="vol-flux"></span>
+        <span id="vol-depth"></span>
+      </div>
+      <div class="v-controls" id="vol-path"></div>
+      <div class="v-sub text-small v-note">Foreground dust · fixed phase · direct light · κ = 1</div>
+    </div>
+    <div class="v-block">
+      <h3 id="vol-detail">Geometry</h3>
+      <div id="vol-groups" class="viz-row" role="group" aria-label="Model parameters"></div>
+      <div class="v-controls" id="vol-settings"></div>
+    </div>
+  </div>
+  <span id="vol-hue" class="sr-only" aria-hidden="true"></span>
+  <span id="vol-result" aria-live="polite" class="sr-only"></span>
+</section>
+</main>
+<script>
+"use strict";
+
+// Initialize each view on first use. Keep its settings when switching views.
+const views = {
+  "dustycult-fields": {start: initScreens},
+  "dc-volume": {start: initVolumes}
+};
+const buttons = document.querySelectorAll("#models button");
+function showView(selected) {
+  for (const button of buttons) {
+    const id = button.getAttribute("aria-controls");
+    const panel = document.getElementById(id);
+    const view = views[id];
+    const active = button === selected;
+    if (!active) view.pause?.();
+    panel.hidden = !active;
+    button.setAttribute("aria-pressed", String(active));
+    if (active) view.pause ??= view.start(panel);
+  }
+}
+for (const button of buttons) button.addEventListener("click", () => showView(button));
+showView(buttons[0]);
+
+function initScreens(root) {
+  const id = name => root.querySelector("#dc-" + name);
+  const names = ["Cloud","Curtain","Disk","Tail","Warp","Stream","Debris","Bound","Combine"];
+  const base = [0,1,2,3,4,5,6];
+  const recipes = [
+    "Generalized Gaussian with independent side scales",
+    "One or two logistic edges in a rotating frame",
+    "Elliptical disk with a soft outer edge",
+    "One-sided exponential with a Gaussian cross section",
+    "Rotating sector of an inclined annulus",
+    "Ballistic motion with dust production, growth and loss",
+    "Drifting, expanding and fading fragments",
+    "Input column × elliptical taper",
+    "Weighted sum of linked fields"
+  ];
+  const col = (v=1,name="Column") => [name,0,5,.01,v];
+  const ang = (v,name="Position angle [°]") => [name,-180,180,1,v];
+  const pos = (a,v=0) => [a+" [R★]",-3,3,.01,v];
+  const vel = (a,v) => [a+" [R★/d]",-2,2,.01,v];
+  const acc = (a,v) => [a+" [R★/d²]",-1.6,1.6,.01,v];
+  const size = (name,v,hi=3) => [name+" [R★]",.01,hi,.01,v];
+  const soft = (v,name="Edge softness") => [name+" [R★]",.005,.8,.001,v];
+  const ratio = v => ["Axis ratio",.05,1,.01,v];
+  const time = (name,v) => [name+" [d]",-4,8,.01,v];
+  const span = (name,v) => [name+" [d]",.01,12,.01,v];
+  const sign = ["Direction",[-1,1],["Negative (−)","Positive (+)"],null,-1];
+  const histories = ["Constant","Gaussian burst","Periodic","Exponential decay","Two bursts"];
+  const production = amp => ({
+    history:["Production history",histories,histories,null,"Constant"],
+    rate:["Rate scale [arb./d]",0,5,.01,amp],
+    start:["Start [d]",0,7.99,.01,0],
+    finite:["Production window",[0,1],["Ongoing","Finite"],null,0],
+    end:["Stop [d]",.01,8,.01,3],
+    peak:["Burst peak [d]",0,8,.01,1.5],
+    width:span("Burst σ",.32),
+    peak2:["Second peak [d]",0,8,.01,2.95],
+    width2:span("Second σ",.2),
+    strength:["Second / first",0,3,.01,.8],
+    period:["Period [d]",.2,12,.01,1.5],
+    mod:["Modulation",0,1,.01,.9],
+    phase:ang(0,"Initial phase [°]"),
+    decay:span("Decay time",1.7),
+    maxAge:span("Maximum age",4), samples:["Age samples",2,180,1,45]
+  });
+  const modes = (name,...options) => [name,options,options,null,options[0]];
+  const zoneDefs={R:["Outer radius [R★]",.001,5,.001,.5],h:col()};
+  const shared={h:col(1.8,"Initial column"),w:size("Initial width",.16,1),x:pos("Initial x"),y:pos("Initial y"),
+    expand:["Expansion [R★/d]",0,.3,.005,.035],start:time("Formation",0),life:span("Lifetime",6)};
+  const clumpDefs={...shared,vx:vel("Velocity x",0),vy:vel("Velocity y",0)};
+  const defs = [
+    {p:["Shape exponent",.5,12,.05,2],neg:size("Negative side",1.12),pos:size("Positive side",.37),
+      w:size("Cross scale",.46),h:col(1,"Peak column"),a:ang(18)},
+    {mode:modes("Edges","Both","Ingress only","Egress only"),
+      left:pos("Ingress",-1.05),right:pos("Egress",1.12),wi:soft(.04,"Ingress softness"),
+      wo:soft(.33,"Egress softness"),h:col(1.45,"Column scale"),a:ang(12),
+      k:["Curvature [1/R★]",-1.4,1.4,.01,0],spin:["Rotation [°/d]",-90,90,1,0],ref:time("Epoch",0)},
+    {profile:modes("Profile","Uniform","Power law","Rings"),
+      R:size("Outer radius",1.86,4),q:ratio(.58),w:soft(.03),h:col(),a:ang(16),
+      core:size("Core radius",.44),slope:["Power-law slope",.1,6,.05,1.8],
+      n:["Zones",1,12,1,6],scale:["All radii ×",.1,2,.01,1]},
+    {length:size("Decay length",1.18,5),w:size("Width",.24),head:soft(.045,"Head softness"),
+      h:col(1,"Column scale"),a:ang(-12),sign},
+    {R:size("Radius",1.91),half:["Sector half-width [°]",1,180,1,180],q:ratio(.57),w:size("Radial width",.18),
+      h:col(1,"Peak column"),a:ang(15),period:span("Period",4),phase:ang(0,"Phase [°]"),ref:time("Epoch",0)},
+    {...production(1),x:pos("Source x",-1.65),y:pos("Source y",-.72),vx:vel("Launch x",.94),vy:vel("Launch y",1.15),
+      ax:acc("Accel. x",.06),ay:acc("Accel. y",-.76),a:ang(0,"Launch frame [°]"),w:size("Parcel width",.14,1),
+      formation:modes("Dust formation","Immediate","Gradual"),growth:span("Growth time",.55),life:span("Destruction time",3.6)},
+    {mode:modes("Initial conditions","Shared","Independent"),n:["Clumps",1,12,1,6],bg:col(0,"Background column"),...shared},
+    {R:size("Semimajor axis",1.95,4),q:ratio(.66),w:["Taper fraction",.01,1,.01,.25],a:ang(-18),
+      x:pos("Center x"),y:pos("Center y")},
+    {n:["Components",1,6,1,2]}
+  ];
+  const inputs=[...base,7];
+  const layerDefs={src:["Input field",inputs,inputs.map(i=>names[i]),null,0],weight:["Weight",0,3,.01,1]};
+  const values = spec => Object.fromEntries(Object.entries(spec).map(([key,v])=>[key,v[4]]));
+  function initialExtras() {
+    const debris=[[-.67,.21,.14,1.9],[-.38,.36,.1,1.15],[.07,.1,.2,2.3],[-.27,-.27,.15,1.6],[.42,-.32,.12,1.9],[.62,.13,.18,1.1]];
+    const layers=[2,5,0,3,1,4].map((src,i)=>({src,weight:i===0?.9:i===1?.85:1}));
+    const zones=Array.from({length:12},(_,i)=>({R:[.4,.844,1.132,1.554,1.754,2.22][i]??2.22+(i-5)*.2,
+      h:[0,1.4,0,.7,0,1.05][i]??(i%2)}));
+    const clumps=Array.from({length:12},(_,i)=>{
+      const [vx,vy,w,h]=debris[i]??[.32*Math.cos(i),.28*Math.sin(i),.12,1.5];
+      return {...values(clumpDefs),vx:Math.round(vx*100)/100,vy:Math.round(vy*100)/100,w,h};
+    });
+    return {zones,clumps,layers,bound:1,zone:1,clump:0,layer:0};
+  }
+  const d = Math.PI / 180;
+  const sq = x => x*x;
+  const logistic = x => 1 / (1 + Math.exp(-x));
+  const normal = x => Math.exp(-0.5 * x*x);
+  function axis(angle, ratio=1) {
+    const s = Math.sin(angle*d), c = Math.cos(angle*d);
+    const u = (x,y) => c*x + s*y, v = (x,y) => (c*y - s*x)/ratio;
+    return {u,v,r:(x,y) => Math.sqrt(sq(u(x,y))+sq(v(x,y)))};
+  }
+  function sum(a,b,wa=1,wb=1) {
+    const f = (x,y) => wa*a(x,y) + wb*b(x,y);
+    f.mix = [a,b,wa,wb];
+    return f;
+  }
+  function product(a,b) {
+    const f = (x,y) => a(x,y)*b(x,y);
+    f.product = [a,b];
+    return f;
+  }
+  function spots(nodes) {
+    const f = (x,y) => {
+      let q=0;
+      for (const [cx,cy,w,h] of nodes) q += h*Math.exp(-0.5*(sq(x-cx)+sq(y-cy))/(w*w));
+      return q;
+    };
+    f.nodes=nodes;
+    return f;
+  }
+  const none=()=>0;
+  const historyRate = (v,time)=>{
+    if(time<v.start || (v.finite && time>=v.end)) return 0;
+    const elapsed=time-v.start;
+    switch (v.history) {
+      case "Gaussian burst":return v.rate*normal((time-v.peak)/v.width);
+      case "Two bursts":return v.rate*(normal((time-v.peak)/v.width)+v.strength*normal((time-v.peak2)/v.width2));
+      case "Periodic":return v.rate*(1+v.mod*Math.cos(2*Math.PI*elapsed/v.period+v.phase*d));
+      case "Exponential decay":return v.rate*Math.exp(-elapsed/v.decay);
+      default:return v.rate;
+    }
+  };
+  function parcels(t,v,vx,vy,ax,ay) {
+    const lo=v.finite?Math.max(0,t-v.end):0, hi=Math.min(v.maxAge,t-v.start);
+    const step=(hi-lo)/v.samples, nodes=[], chunks=[[],[],[]];
+    if (step>0) for (let j=0;j<v.samples;j++) {
+      const age=lo+(j+.5)*step, rate=historyRate(v,t-age);
+      const survived=Math.exp(-age/v.life)*(v.formation==="Gradual" ? -Math.expm1(-age/v.growth) : 1);
+      const node=[v.x+vx*age+.5*ax*age*age,v.y+vy*age+.5*ay*age*age,
+        v.w,rate*step*survived/(2*Math.PI*v.w*v.w)];
+      nodes.push(node);chunks[Math.floor(j*3/v.samples)].push(node);
+    }
+    return {field:spots(nodes),parts:chunks.map(spots),labels:["Youngest","Intermediate","Oldest"]};
+  }
+  function fields(t,p,e) {
+    const list=[];
+    const add=(idx,field,parts,labels)=>{list[idx]={field,parts,labels};};
+    {
+      const f=p[0],{u,v}=axis(f.a);
+      const profile=z=>f.p===2?normal(z):Math.exp(-.5*Math.abs(z)**f.p);
+      const along=(x,y)=>{const z=u(x,y);return f.h*profile(z/(z>=0?f.pos:f.neg));};
+      const across=(x,y)=>profile(v(x,y)/f.w);
+      add(0,product(along,across),[along,across],["Along axis","Across axis"]);
+    }
+    {
+      const f=p[1],{u,v}=axis(f.a+f.spin*(t-f.ref));
+      const z=(x,y)=>u(x,y)-f.k*sq(v(x,y));
+      const enter=(x,y)=>logistic((z(x,y)-f.left)/f.wi);
+      const exit=(x,y)=>logistic((f.right-z(x,y))/f.wo);
+      if(f.mode==="Both") {
+        add(1,(x,y)=>f.h*enter(x,y)*exit(x,y),[enter,exit],["Ingress taper","Egress taper"]);
+      } else {
+        const edge=f.mode==="Ingress only"?enter:exit;
+        add(1,(x,y)=>f.h*edge(x,y),[edge],[f.mode==="Ingress only"?"Ingress taper":"Egress taper"]);
+      }
+    }
+    {
+      const f=p[2],{r}=axis(f.a,f.q);
+      const cut=(x,y)=>logistic((f.R-r(x,y))/f.w);
+      if(f.profile==="Rings"){
+        const bands=e.zones.slice(0,f.n).map(z=>({R:z.R*f.scale,h:z.h}));
+        const value=(radius,i)=>{
+          const z=bands[i];
+          return z.h*logistic((z.R-radius)/f.w)*(i===0?1:logistic((radius-bands[i-1].R)/f.w));
+        };
+        const disk=(x,y)=>{
+          const radius=r(x,y);let h=0;
+          for(let i=0;i<bands.length;i++)h+=value(radius,i);
+          return h;
+        };
+        const selected=(x,y)=>value(r(x,y),e.zone);
+        add(2,disk,[selected,(x,y)=>disk(x,y)-selected(x,y)],["Zone "+(1+e.zone),"Other zones"]);
+      } else if(f.profile==="Power law"){
+        const profile=(x,y)=>f.h*(1+sq(r(x,y)/f.core))**(-f.slope/2);
+        add(2,product(profile,cut),[profile,cut],["Power law","Outer taper"]);
+      } else {
+        const disk=(x,y)=>f.h*cut(x,y);
+        add(2,disk,[(x,y)=>f.h*logistic((f.R-Math.sqrt(x*x+y*y))/f.w),disk],["Face-on","Projected"]);
+      }
+    }
+    {
+      const f=p[3],{u,v}=axis(f.a);
+      const along=(x,y)=>{
+        const q=f.sign*u(x,y)/f.head;
+        return f.h*logistic(q)*Math.exp(-f.head*(Math.max(0,q)+Math.log1p(Math.exp(-Math.abs(q))))/f.length);
+      };
+      const across=(x,y)=>normal(v(x,y)/f.w);
+      add(3,product(along,across),[along,across],["Along tail","Across tail"]);
+    }
+    {
+      const f=p[4],{u,v,r}=axis(f.a,f.q);
+      const ring=(x,y)=>f.h*normal((r(x,y)-f.R)/f.w);
+      const sector=(x,y)=>{
+        const a=(x===0 && y===0 ? 0:Math.atan2(v(x,y),u(x,y)))-f.phase*d-2*Math.PI*(t-f.ref)/f.period;
+        const z=Math.atan2(Math.sin(a),Math.cos(a))/(f.half*d);
+        return Math.abs(z)>1?0:sq(Math.cos(Math.PI*z/2));
+      };
+      add(4,product(ring,sector),[ring,sector],["Annulus","Rotating sector"]);
+    }
+    {
+      const f=p[5],{u,v}=axis(-f.a);
+      list[5]=parcels(t,f,u(f.vx,f.vy),v(f.vx,f.vy),u(f.ax,f.ay),v(f.ax,f.ay));
+    }
+    {
+      const f=p[6],selected=[],others=[];
+      e.clumps.slice(0,f.n).forEach((clump,i)=>{
+        const c=f.mode==="Shared"?f:clump;
+        const age=t-c.start;
+        if(age<0) return;
+        const width=c.w+c.expand*age;
+        (i===e.clump?selected:others).push([c.x+clump.vx*age,c.y+clump.vy*age,
+          width,c.h*sq(c.w/width)*Math.exp(-age/c.life)]);
+      });
+      const a=spots(selected),b=sum(spots(others),()=>f.bg);
+      add(6,sum(a,b),[a,b],["Clump "+(e.clump+1),"Other material"]);
+    }
+    {
+      const f=p[7],{r}=axis(f.a,f.q),original=list[e.bound].field;
+      const taper=(x,y)=>{
+        const z=(r(x-f.x,y-f.y)/f.R-1+f.w)/f.w;
+        return z<=0 ? 1 : z>=1 ? 0 : 1-3*z*z+2*z*z*z;
+      };
+      add(7,product(original,taper),[original,taper],["Input field","Elliptical taper"]);
+    }
+    {
+      const layers=e.layers.slice(0,p[8].n);
+      const parts=layers.map(l=>sum(none,list[l.src].field,0,l.weight));
+      add(8,parts.reduce((a,b)=>sum(a,b)),parts,layers.map((l,i)=>(i+1)+" · "+names[l.src]));
+    }
+    return list;
+  }
+  // Sampling on a shared sky plane. Gaussian parcels are separable in x and y.
+  function sample(f,W,H,cache) {
+    if (cache.has(f)) return cache.get(f);
+    const arr=new Float32Array(W*H);
+    const dx=6/W, dy=3.6/H;
+    if (f.nodes) {
+      const xs=new Float64Array(W);
+      for (const [x,y,w,h] of f.nodes) {
+        for (let i=0;i<W;i++) xs[i]=h*normal(((i+0.5)*dx-3-x)/w);
+        for (let j=0;j<H;j++) {
+          const row=normal((1.8-(j+0.5)*dy-y)/w);
+          if (row<1e-16) continue;
+          for (let i=0,k=j*W;i<W;i++) arr[k+i]+=row*xs[i];
+        }
+      }
+    } else if (f.mix || f.product) {
+      const [a,b,wa,wb]=f.mix || f.product;
+      const A=sample(a,W,H,cache), B=sample(b,W,H,cache);
+      if (f.mix) for(let i=0;i<arr.length;i++) arr[i]=wa*A[i]+wb*B[i];
+      else for(let i=0;i<arr.length;i++) arr[i]=A[i]*B[i];
+    } else {
+      for (let j=0,k=0;j<H;j++) {
+        const y=1.8-(j+0.5)*dy;
+        for (let i=0;i<W;i++,k++) arr[k]=f((i+0.5)*dx-3,y);
+      }
+    }
+    cache.set(f,arr);
+    return arr;
+  }
+  const make=(tag,cls,txt)=>{
+    const el=document.createElement(tag);
+    if(cls) el.className=cls;
+    if(txt!==undefined) el.textContent=txt;
+    return el;
+  };
+  const thumbs=[], buttons=[];
+  names.forEach((name,i)=>{
+    const family=base.includes(i);
+    const btn=make("button",family?"btn btn-sm viz-tile":"btn btn-sm",name);
+    btn.type="button";
+    btn.setAttribute("aria-controls","dc-main dc-parts dc-params");
+    btn.addEventListener("click",()=>{
+      if (active===i) return;
+      active=i; probe=null; setupControls(); draw(false);
+    });
+    buttons[i]=btn;
+    if(!family){id("tools").append(btn);return;}
+    const item=make("div","dc-model"), c=make("canvas","dc-region cursor-interaction");
+    c.width=200;c.height=120;c.setAttribute("aria-hidden","true");
+    c.addEventListener("click",()=>btn.click());
+    item.append(c,btn);id("gallery").append(item);
+    thumbs[i]=c;
+  });
+  const ink=make("canvas").getContext("2d",{willReadFrequently:true});
+  function pigment(css) {
+    const element=id("pigment");
+    element.style.color=css;
+    ink.fillStyle=getComputedStyle(element).color;
+    ink.fillRect(0,0,1,1);
+    return ink.getImageData(0,0,1,1).data;
+  }
+  const stretch=x=>Math.log1p(10*x)/Math.log(41);
+  const colorMap=new Uint8ClampedArray(65536*4);
+  for (const v of [0,0.1,0.5,1,2,4]) {
+    const tick=make("span","",v===4?"4+":String(v));
+    tick.style.left=stretch(v)*100+"%"; id("legend").append(tick);
+  }
+  function palette() {
+    const night="var(--dc-night)", day="var(--dc-day)";
+    const mix=(a,b,p)=>"color-mix(in srgb, "+a+" "+p+"%, "+b+")";
+    const colors=[
+      pigment(mix(night,"var(--viz-series-5)",96)),
+      pigment(mix(night,"var(--purple)",62)),
+      pigment(mix("var(--purple)",night,78)),
+      pigment(mix("var(--viz-series-4)","var(--red)",65)),
+      pigment(mix("var(--viz-series-2)","var(--orange)",83)),
+      pigment(mix("var(--yellow)",day,75)),
+      pigment(mix(day,"var(--yellow)",95))
+    ];
+    const pos=[0,0.145,0.324,0.495,0.647,0.807,1];
+    function write(buf,k,p) {
+      let i=0;
+      while(i<pos.length-2 && p>pos[i+1]) i++;
+      const w=(p-pos[i])/(pos[i+1]-pos[i]);
+      for(let j=0;j<3;j++) buf[k+j]=colors[i][j]*(1-w)+colors[i+1][j]*w;
+      buf[k+3]=255;
+    }
+    for(let i=0;i<65536;i++) write(colorMap,i*4,stretch(i*4/65535));
+    const ctx=id("gradient").getContext("2d"), img=ctx.createImageData(512,1);
+    for(let i=0;i<512;i++) write(img.data,i*4,i/511);
+    ctx.putImageData(img,0,0);
+  }
+  const imageCache=new WeakMap();
+  function paint(canvas,f,W,cache) {
+    const H=W*3/5;
+    let entry=imageCache.get(canvas);
+    if(!entry || canvas.width!==W) {
+      canvas.width=W;canvas.height=H;
+      const ctx=canvas.getContext("2d",{alpha:false});
+      entry={ctx,img:ctx.createImageData(W,H)};
+      imageCache.set(canvas,entry);
+    }
+    const {img,ctx}=entry, pixels=img.data;
+    const arr=sample(f,W,H,cache);
+    for (let i=0,k=0;i<arr.length;i++,k+=4) {
+      const v=Math.min(65535,Math.max(0,Math.round(arr[i]*16383.75)))*4;
+      pixels[k]=colorMap[v]; pixels[k+1]=colorMap[v+1]; pixels[k+2]=colorMap[v+2]; pixels[k+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+  }
+  const p=defs.map(values), extras=initialExtras(), tabs={};
+  let active=0, t=3.73;
+  let playing=false, frame=0, last=0, probe=null, scene=null, parts=[], staged=0;
+  const main=id("main");
+  function draw(fast,timeOnly=false) {
+    scene=fields(t,p,extras);
+    const small=new Map(), detail=new Map();
+    const miniWidth=fast?125:235;
+    const bigWidth=fast?365:Math.max(365,Math.min(960,5*Math.round(main.clientWidth*(window.devicePixelRatio||1)/5)));
+    const dynamic=i=>(i===1 && p[1].spin!==0) || i===4 || i===5 || i===6 ||
+        (i===7 && dynamic(extras.bound)) ||
+        (i===8 && extras.layers.slice(0,p[8].n).some(l=>dynamic(l.src)));
+    for (const i of base) {
+      if(!timeOnly || dynamic(i)) paint(thumbs[i],scene[i].field,miniWidth,small);
+    }
+    if(!timeOnly || dynamic(active)) {
+      paint(main,scene[active].field,bigWidth,detail);
+      showParts();
+      parts.forEach((c,i)=>paint(c,scene[active].parts[i],miniWidth,small));
+      drawProfile();
+    }
+    id("t").value=t.toFixed(2);
+    id("time-value").textContent=t.toFixed(2);
+    showProbe();
+  }
+  function quick() {
+    if(staged) return;
+    staged=requestAnimationFrame(()=>{staged=0;draw(true);});
+  }
+  function settle() {
+    cancelAnimationFrame(staged);staged=0;draw(false);
+  }
+  function setPlay(on) {
+    cancelAnimationFrame(frame);
+    playing=on;
+    const icon=make("span","",on?"Ⅱ":"▶");
+    icon.setAttribute("aria-hidden","true");
+    id("play").replaceChildren(icon,on?"Pause":"Play");
+    id("play").setAttribute("aria-label",on?"Pause evolution":"Play evolution");
+    if (playing) {
+      last=performance.now();
+      frame=requestAnimationFrame(advance);
+    }
+  }
+  function advance(now) {
+    if(!playing || !root.isConnected) return;
+    if(now-last>=46) {
+      t=(t+Math.min(now-last,125)/1500)%8;
+      last=now;draw(true,true);
+    }
+    frame=requestAnimationFrame(advance);
+  }
+  id("play").addEventListener("click",()=>{
+    setPlay(!playing);
+    if(!playing) settle();
+  });
+  id("t").addEventListener("input",e=>{
+    if (playing) setPlay(false);
+    t=Number(e.target.value);quick();
+  });
+  id("t").addEventListener("change",()=>{
+    settle(); id("live").textContent="Time "+t.toFixed(2)+" days";
+  });
+  let captions="";
+  function showParts() {
+    const panel=id("parts"),labels=scene[active].labels,signature=labels.join("|");
+    if(captions===signature) return;
+    captions=signature;parts=[];panel.replaceChildren();
+    panel.style.setProperty("--dc-n",String(labels.length>3 && labels.length%2===0?2:Math.min(3,labels.length)));
+    labels.forEach(label=>{
+      const item=make("div","dc-part"),canvas=make("canvas","dc-region");
+      canvas.setAttribute("role","img");canvas.setAttribute("aria-label",label);
+      item.append(canvas,make("span","text-small",label));panel.append(item);parts.push(canvas);
+    });
+  }
+  // A centerline along the model axis or an injection history with the observing time marked.
+  function drawProfile() {
+    const timed=active===5;
+    const visible=timed || active<=3;
+    id("track").hidden=!visible;
+    if(!visible) return;
+    const f=p[active], canvas=id("profile"),ratio=window.devicePixelRatio||1;
+    const W=canvas.clientWidth,H=canvas.clientHeight;
+    if(W<65||!H) return;
+    const width=Math.round(W*ratio),height=Math.round(H*ratio);
+    if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height;}
+    const ctx=canvas.getContext("2d");
+    ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H);
+    const a=(f.a+(active===1?f.spin*(t-f.ref):0))*d,cos=Math.cos(a),sin=Math.sin(a);
+    const pick=timed ? u=>historyRate(f,u) : u=>scene[active].field(u*cos,u*sin);
+    const xMin=timed?0:-3,xMax=timed?8:3;
+    const n=Math.max(800,Math.ceil(W*2));
+    const ys=Array.from({length:n+1},(_,j)=>pick(xMin+(xMax-xMin)*j/n));
+    const peak=Math.max(...ys),limit=peak>0?peak:1;
+    const label=timed?"Production [arb./d]":"Axial column [arb. units]";
+    id("profile-name").textContent=label;
+    id("profile-value").textContent=timed?"Now  "+pick(t).toFixed(2):"Peak  "+peak.toFixed(2);
+    canvas.setAttribute("aria-label",label+" · "+id("profile-value").textContent);
+    const x=u=>38+(W-52)*(u-xMin)/(xMax-xMin),y=z=>H-34-(H-43)*z/limit;
+    const tone=css=>"rgb("+[...pigment(css)].slice(0,3).join(",")+")";
+    const mainTone=tone("var(--viz-series-1)"),inkTone=tone("var(--dc-ink)");
+    ctx.font="11px "+getComputedStyle(root).fontFamily;
+    ctx.fillStyle=inkTone;ctx.textAlign="right";ctx.textBaseline="middle";
+    ctx.strokeStyle=inkTone;ctx.lineWidth=1;
+    for(const mark of [0,limit]){
+      ctx.fillText(String(+mark.toFixed(2)),32,y(mark));
+      ctx.globalAlpha=.18;ctx.beginPath();ctx.moveTo(x(xMin),y(mark));ctx.lineTo(x(xMax),y(mark));ctx.stroke();ctx.globalAlpha=1;
+    }
+    ctx.textAlign="center";
+    for(let j=xMin;j<=xMax;j+=timed?2:1) ctx.fillText(String(j).replace("-","−"),x(j),H-22);
+    ctx.fillText(timed?"Launch time [d]":"Distance along axis [R★]",(W+24)/2,H-6);
+    ctx.strokeStyle=mainTone;ctx.lineWidth=1.8;ctx.beginPath();
+    ys.forEach((v,i)=>{const px=x(xMin+(xMax-xMin)*i/n);i?ctx.lineTo(px,y(v)):ctx.moveTo(px,y(v));});
+    ctx.stroke();
+    if(timed){
+      ctx.beginPath();ctx.lineWidth=1;ctx.strokeStyle=inkTone;
+      ctx.moveTo(x(t),y(limit)-4);ctx.lineTo(x(t),y(0)+2);ctx.stroke();
+      ctx.fillStyle=mainTone;ctx.beginPath();ctx.arc(x(t),y(pick(t)),3.5,0,2*Math.PI);ctx.fill();
+    }
+  }
+  const sequence=n=>Array.from({length:n},(_,i)=>i);
+  const choose=(label,choices,labels)=>[label,choices,labels,null,choices[0]];
+  const inputIds=key=>"dc-param-"+key;
+  function clampSelections(){
+    extras.zone=Math.min(p[2].n-1,extras.zone);
+    extras.clump=Math.min(p[6].n-1,extras.clump);
+    extras.layer=Math.min(p[8].n-1,extras.layer);
+    const curtain=p[1],disk=p[2];
+    if(curtain.mode==="Both" && curtain.left>=curtain.right){
+      curtain.left=Math.min(curtain.left,2.99);
+      curtain.right=+Math.min(3,curtain.left+1).toFixed(2);
+    }
+    if(disk.profile==="Power law"){
+      disk.R=Math.max(.02,disk.R);
+      disk.core=Math.min(disk.core,+(disk.R-.01).toFixed(2));
+    }
+    let prev=0;
+    extras.zones.forEach((z,i)=>{
+      z.R=+Math.min(5-.001*(11-i),Math.max(z.R,prev+.001)).toFixed(3);
+      prev=z.R;
+    });
+  }
+  function limits(obj,key,spec){
+    let lo=spec[1], hi=spec[2];
+    if(active===1 && obj.mode==="Both" && key==="left") hi=+(obj.right-.01).toFixed(2);
+    if(active===1 && obj.mode==="Both" && key==="right") lo=+(obj.left+.01).toFixed(2);
+    if(active===2 && key==="core") hi=Math.min(hi,+(obj.R-.01).toFixed(2));
+    if(active===2 && key==="R" && obj.profile==="Power law") lo=+(obj.core+.01).toFixed(2);
+    if(active===5 && obj.finite && key==="start") hi=+(obj.end-.01).toFixed(2);
+    if(active===5 && key==="end") lo=+(obj.start+.01).toFixed(2);
+    if(active===2 && key==="R" && p[2].profile==="Rings"){
+      const i=extras.zone;
+      lo=i===0?.001:+(extras.zones[i-1].R+.001).toFixed(3);
+      hi=i+1< p[2].n?+(extras.zones[i+1].R-.001).toFixed(3):+(5-(11-i)*.001).toFixed(3);
+    }
+    return [lo,hi];
+  }
+  let refresh=[];
+  function addControl(obj,key,spec){
+    const [title,min,max,step]=spec;
+    const row=make("div","viz-controls"),label=make("label","form-label");
+    label.append(make("span","",title));label.htmlFor=inputIds(key);
+    if(Array.isArray(min) || key==="n"){
+      const sel=make("select","form-select");
+      const opts=key==="n"?sequence(max).map(i=>i+1):min;
+      opts.forEach((value,i)=>sel.add(new Option(key==="n"?String(value):max[i],String(i))));
+      sel.value=String(opts.indexOf(obj[key]));sel.id=label.htmlFor;
+      sel.addEventListener("change",()=>{
+        obj[key]=opts[sel.selectedIndex];
+        if(key==="finite" && obj.finite && obj.end<=obj.start) obj.end=+Math.min(8,obj.start+1).toFixed(2);
+        clampSelections();setupControls();settle();
+        id("param-"+key)?.focus({preventScroll:true});
+      });
+      label.append(sel);
+    } else {
+      const input=make("input","form-range"),out=make("output","tabular-nums");
+      input.type="range";input.id=label.htmlFor;input.step=step;out.setAttribute("for",input.id);
+      const sync=()=>{
+        const [lo,hi]=limits(obj,key,spec);
+        input.min=lo;input.max=hi;if(input.valueAsNumber!==obj[key])input.value=obj[key];
+        out.textContent=Number(obj[key]).toFixed((String(step).split(".")[1]||"").length);
+      };
+      sync();refresh.push(sync);
+      input.addEventListener("input",()=>{
+        obj[key]=input.valueAsNumber;
+        if(active===2 && key==="R")clampSelections();
+        for(const update of refresh)update();
+        quick();
+      });
+      input.addEventListener("change",settle);
+      label.append(out,input);
+    }
+    row.append(label);id("params").append(row);
+  }
+  function setupControls() {
+    buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===active)));
+    id("name").textContent=names[active];
+    id("recipe").textContent=recipes[active];
+    main.setAttribute("aria-label",names[active]+". "+recipes[active]+". Horizontal extent from minus three to three stellar radii. Vertical extent from minus 1.8 to 1.8 stellar radii.");
+    id("params").replaceChildren();refresh=[];
+    const nav=id("groups");nav.replaceChildren();
+    const f=p[active],all=defs[active];
+    const groupTitles=active===1?["Edges","Geometry"]:
+      active===4?["Geometry","Rotation"]:active===5?["Production","Motion","Dust"]:
+      active===6?["Fragments","Origin","Motion"]:[];
+    const group=groupTitles[tabs[active]]?tabs[active]:0;
+    nav.hidden=!groupTitles.length;
+    groupTitles.forEach((title,index)=>{
+      const button=make("button","btn btn-sm",title);
+      button.type="button";button.setAttribute("aria-pressed",String(group===index));
+      button.setAttribute("aria-controls","dc-params");
+      button.addEventListener("click",()=>{
+        tabs[active]=index;setupControls();nav.children[index].focus({preventScroll:true});
+      });
+      nav.append(button);
+    });
+    const add=(keys,obj=f,specs=all)=>keys.forEach(key=>addControl(obj,key,specs[key]));
+    const chooseItem=(item,label)=>{
+      const ids=sequence(f.n);
+      addControl(extras,item,choose(label,ids,ids.map(i=>label+" "+(i+1))));
+    };
+    if(active===1){
+      if(group) add(["a","k","spin","ref"]);
+      else {
+        add(["mode","h"]);
+        if(f.mode!=="Egress only")add(["left","wi"]);
+        if(f.mode!=="Ingress only")add(["right","wo"]);
+      }
+    } else if(active===2){
+      add(["profile"]);
+      if(f.profile==="Rings"){
+        add(["n"]);chooseItem("zone","Zone");add(["R","h"],extras.zones[extras.zone],zoneDefs);add(["scale"]);
+      } else {
+        add(["R","h"]);
+        if(f.profile==="Power law")add(["core","slope"]);
+      }
+      add(["q","a","w"]);
+    } else if(active===4) {
+      add(group?["period","phase","ref"]:["R","half","q","w","h","a"]);
+    } else if(active===5) {
+      if(group===0) {
+        add(["history","rate"]);
+        if(f.history==="Gaussian burst" || f.history==="Two bursts") add(["peak","width"]);
+        if(f.history==="Two bursts")add(["peak2","width2","strength"]);
+        if(f.history==="Periodic")add(["period","mod","phase"]);
+        if(f.history==="Exponential decay") add(["decay"]);
+        add(["finite","start"]);
+        if(f.finite) add(["end"]);
+      } else if(group===1) {
+        add(["x","y","vx","vy","ax","ay","a"]);
+      } else {
+        add(["formation"]);
+        if(f.formation==="Gradual")add(["growth"]);
+        add(["w","life","maxAge","samples"]);
+      }
+    } else if(active===6) {
+      if(!group) add(["mode","n","bg"]);
+      else if(group===1) {
+        if(f.mode==="Independent")chooseItem("clump","Clump");
+        add(["x","y","start","h","w"],f.mode==="Shared"?f:extras.clumps[extras.clump],shared);
+      } else {
+        chooseItem("clump","Clump");
+        add(["vx","vy"],extras.clumps[extras.clump],clumpDefs);
+        const keys=f.mode==="Shared"?{expand:["Shared expansion [R★/d]",...shared.expand.slice(1)],
+          life:["Shared lifetime [d]",...shared.life.slice(1)]}:shared;
+        add(["expand","life"],f.mode==="Shared"?f:extras.clumps[extras.clump],keys);
+      }
+    } else if(active===8) {
+      add(["n"]);chooseItem("layer","Component");
+      add(["src","weight"],extras.layers[extras.layer],layerDefs);
+    } else {
+      if(active===7) addControl(extras,"bound",choose("Input field",base,base.map(i=>names[i])));
+      add(Object.keys(all));
+    }
+  }
+  function showProbe() {
+    const lens=id("lens");
+    lens.hidden=!probe;
+    if(!probe || !scene) return;
+    const [u,v]=probe, x=u*6-3, y=1.8-v*3.6;
+    const value=scene[active].field(x,y);
+    id("point").style.left=(100*u)+"%";id("point").style.top=(100*v)+"%";
+    const tag=id("value");
+    tag.style.top=v>0.5?"8px":"auto";tag.style.bottom=v>0.5?"auto":"8px";
+    tag.textContent="("+x.toFixed(2)+", "+y.toFixed(2)+") [R★]   Σ "+value.toFixed(3);
+  }
+  function locate(evt) {
+    const rect=main.getBoundingClientRect();
+    const u=(evt.clientX-rect.left)/rect.width, v=(evt.clientY-rect.top)/rect.height;
+    probe=u>=0 && u<=1 && v>=0 && v<=1 ? [u,v]:null;showProbe();
+  }
+  main.addEventListener("pointermove",locate);
+  main.addEventListener("pointerdown",locate);
+  main.addEventListener("pointerleave",evt=>{
+    if(evt.pointerType!=="touch") {probe=null;showProbe();}
+  });
+  clampSelections();
+  setupControls();
+  setPlay(false);
+  palette();
+  draw(false);
+  let width=main.clientWidth;
+  new ResizeObserver(()=>{
+    if (!root.hidden && main.clientWidth!==width) {width=main.clientWidth;draw(false);}
+  }).observe(main);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{
+    palette();draw(false);
+  });
+  return () => {
+    if (playing) {setPlay(false);settle();}
+  };
+}
+
+function initVolumes(root) {
+  const id=name=>root.querySelector("#vol-"+name);
+  const sq=x=>x*x, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const PI=Math.PI, rad=PI/180, root2pi=Math.sqrt(2*PI), norm6=root2pi*.9999999980268247;
+  const labels=["Solid","Gaussian","Flat disk","Flared disk","Envelope","Tail","Custom"];
+  const constructors=[["Ellipsoid3D","UniformSphere3D"],["GaussianCloud3D"],["RingedDisk3D","CylindricalDisk3D"],
+    ["FlaredDisk3D","WarpedDisk3D"],["Envelope3D"],["DustTail3D"],["VolumeDensity3D"]];
+  const variants=[["Ellipsoid","Sphere"],[],["Rings","Cylinder"],["Flared","Warped"],[],[],[]];
+  const surfaces=[["Uniform boundary","Uniform boundary"],["2σ surface"],["Annular layers","Uniform layer"],
+    ["±1 scale height","±1 scale height"],["Shell cutaway"],["13.5% of peak density"],["Box · density varies with z"]];
+  const dim=(s,x,lo=.05,hi=2.3)=>[s+" [R★]",lo,hi,.01,x];
+  const level=(s,x)=>[s,.01,3,.01,x];
+  const axis=(s,x)=>[s+" [°]",-180,180,1,x];
+  const specs=[
+    {a:dim("Semiaxis a",1.86),b:dim("Semiaxis b",1.25),c:dim("Semiaxis c",.79),rho:level("Density",.65)},
+    {x:dim("σx",.88,.08,1.25),y:dim("σy",.52,.08,1.25),z:dim("σz",.37,.08,1.25),
+      rho:level("Peak density",1.3),cut:["Cutoff [σ]",1,8,.1,6]},
+    {R:dim("Outer radius",1.9,.25),inner:dim("Inner radius",.4,0),h:dim("Half-height",.33,.02,1.25),
+      column:level("Face-on column",.7),n:["Radial zones",1,10,1,5]},
+    {R:dim("Outer radius",1.9,.3),inner:dim("Inner radius",.4,0),core:dim("Core radius",0,0,1.6),
+      h:dim("Outer scale height",.33,.06,.7),slope:["Column slope",-2,3,.05,0],beta:["Flaring index",0,1.75,.05,1.1],
+      column:level("Outer column",.7),mass:["Dust mass [arb. units]",.01,40,.01,7.59],amp:dim("Warp amplitude",.6,-1,1),phase:axis("Initial phase",-35),
+      omega:["Angular speed [°/d]",-180,180,1,45],epoch:["Reference time [d]",-4,8,.05,0],time:["Time [d]",0,8,.01,0]},
+    {R:dim("Outer radius",1.77,.3),inner:dim("Inner radius",.89,0),core:dim("Core radius",.22,0,1.6),
+      rho:level("Outer density",.33),slope:["Density slope",-2,4,.05,2]},
+    {L:dim("Length",4.3,.25,4.6),decay:dim("Decay length",1.65,.08,5),
+      y:dim("σy",.46,.08,.85),z:dim("σz",.31,.08,.85),rho:level("Peak density",1.95)},
+    {x:dim("Half-width x",1.55),y:dim("Half-width y",1.08),z:dim("Half-width z",.68),
+      time:["Sample time [d]",.01,2,.01,.65]}
+  ];
+  const def=o=>Object.fromEntries(Object.entries(o).map(([key,v])=>[key,v[4]]));
+  const sight={inc:["Inclination [°]",0,90,1,50],az:axis("Azimuth",0),
+    x:["Star center x [R★]",-3.2,3.2,.02,0],b:["Impact parameter [R★]",-1.35,1.35,.01,0]};
+  const state={
+    active:3,view:def(sight),modes:[0,0,0,1,0,0,0],p:specs.map(def),groups:{},zone:0,useMass:false,
+    rings:[.7,0,1.2,0,.95,0,1.3,0,.7,1.2].map((h,i)=>({h,r:[.23,.34,.62,.73,1][i]??1})),pin:null
+  };
+  function area(f){
+    const d=sq(f.R)+sq(f.core),logu=.5*Math.log((sq(f.inner)+sq(f.core))/d);
+    const x=(2-f.slope)*logu;
+    return -2*PI*d*logu*(x===0?1:Math.expm1(x)/x);
+  }
+  function model(state,index=state.active){
+    const f={...state.p[index],index,mode:state.modes[index]};
+    if(index===0 && f.mode)f.b=f.c=f.a;
+    if(index===2){
+      const rings=f.mode?[{r:1,h:f.column}]:state.rings.slice(0,f.n);
+      f.zones=rings.map((z,i)=>[i===rings.length-1?f.R:f.inner+(f.R-f.inner)*z.r,z.h]);
+    }
+    if(index===3){
+      if(!f.mode)f.amp=0;
+      if(state.useMass)f.column=f.mass/area(f);
+      f.angle=rad*(f.phase+f.omega*(f.time-f.epoch));
+    }
+    return f;
+  }
+  // Orthographic basis. Z is distance toward the observer in stellar radii.
+  const trig=x=>Math.abs(x)<2e-15?0:x;
+  function camera(view){
+    const i=view.inc*rad, a=view.az*rad;
+    const c=trig(Math.cos(i)),s=trig(Math.sin(i)),C=trig(Math.cos(a)),S=trig(Math.sin(a));
+    return {c,s,C,S,project(x,y,z){
+      const Y=-x*S+y*C;
+      return [x*C+y*S,c*Y-s*z,s*Y+c*z];
+    }};
+  }
+  const rules=new Map();
+  function rule(n){
+    if(rules.has(n))return rules.get(n);
+    const X=new Float64Array(n),W=new Float64Array(n);
+    for(let i=0;i<n/2;i++){
+      let x=Math.cos(PI*(i+.75)/(n+.5)),d;
+      for(let j=0;j<24;j++){
+        let p=x,q=1;
+        for(let k=2;k<=n;k++){const z=((2*k-1)*x*p-(k-1)*q)/k;q=p;p=z;}
+        d=n*(q-x*p)/(1-x*x);
+        if(Math.abs(p/d)<5e-16)break;
+        x-=p/d;
+      }
+      X[i]=-x;X[n-1-i]=x;
+      W[n-1-i]=W[i]=2/((1-x*x)*d*d);
+    }
+    rules.set(n,{X,W});
+    return {X,W};
+  }
+  // Tabulate the fraction inside ±z standard deviations, using Simpson panels.
+  const fractions=new Float64Array(16385);
+  for(let i=1;i<fractions.length;i++){
+    const z=i/2048,h=1/2048,g=x=>Math.exp(-.5*x*x);
+    fractions[i]=fractions[i-1]+h*(g(z-h)+4*g(z-h/2)+g(z))/(3*root2pi);
+  }
+  function normalArea(z){
+    const x=z*2048,j=Math.floor(x);
+    return j>=16384?1:fractions[j]+(x-j)*(fractions[j+1]-fractions[j]);
+  }
+  function slab(o,d,a,b){
+    if(!d)return o>=a && o<=b?[-Infinity,Infinity]:[1,0];
+    return d>0?[(a-o)/d,(b-o)/d]:[(b-o)/d,(a-o)/d];
+  }
+  function projector(f,view,fast=false){
+    const {c,s,C,S}=camera(view),dx=-S*s,dy=C*s,dz=c;
+    const n=fast?32:128,{X,W}=rule(n);
+    if(f.index<2){
+      const gaussian=f.index===1;
+      const a=1/(gaussian?f.x:f.a),b=1/(gaussian?f.y:f.b),h=1/(gaussian?f.z:f.c);
+      const vx=dx*a,vy=dy*b,vz=dz*h,v2=sq(vx)+sq(vy)+sq(vz),len=1/Math.sqrt(v2);
+      const outer=gaussian?sq(f.cut):1;
+      return (u,v)=>{
+        const x=(C*u-S*c*v)*a,y=(S*u+C*c*v)*b,z=-s*v*h;
+        const r2=(sq(x*vy-y*vx)+sq(y*vz-z*vy)+sq(z*vx-x*vz))/v2;
+        if(r2>=outer)return 0;
+        const l=Math.sqrt(outer-r2);
+        return gaussian?f.rho*root2pi*len*Math.exp(-r2/2)*normalArea(l):f.rho*2*l*len;
+      };
+    }
+    if(f.index===2){
+      return (u,v)=>{
+        const u2=u*u;
+        if(u2>f.R*f.R)return 0;
+        if(!s){
+          const r2=u2+v*v;
+          if(r2<sq(f.inner))return 0;
+          for(const z of f.zones)if(r2<=z[0]*z[0])return z[1];
+          return 0;
+        }
+        if(!c && Math.abs(v)>f.h)return 0;
+        const lo=c?(s*v-f.h)/c:-Infinity,hi=c?(s*v+f.h)/c:Infinity;
+        function chord(r){
+          if(r*r<=u2)return 0;
+          const m=Math.sqrt(r*r-u2);
+          return Math.max(0,Math.min(hi,(m-c*v)/s)-Math.max(lo,(-m-c*v)/s));
+        }
+        let sum=0,inner=chord(f.inner);
+        for(const [r,column] of f.zones){
+          const outside=chord(r);
+          sum+=column*(outside-inner);inner=outside;
+        }
+        return sum/(2*f.h);
+      };
+    }
+    if(f.index===3){
+      const hmax=6*f.h+Math.abs(f.amp),R2=sq(f.R),ri2=sq(f.inner),core=sq(f.core);
+      const sc=1/(R2+core),warp=f.amp/R2,ca=Math.cos(view.az*rad-f.angle),sa=Math.sin(view.az*rad-f.angle);
+      const norm=f.column/(norm6*f.h),power=-.5*(f.slope+f.beta);
+      return (u,v)=>{
+        const u2=u*u,y0=c*v,z0=-s*v;
+        if(u2>=R2 && s)return 0;
+        if(!s){
+          const r2=u2+v*v;
+          return r2>=ri2 && r2<=R2?f.column*Math.pow((r2+core)*sc,-f.slope/2):0;
+        }
+        const width=Math.sqrt(R2-u2);
+        let a=(-width-y0)/s, b=(width-y0)/s;
+        if(!c && Math.abs(z0)>hmax)return 0;
+        if(c){a=Math.max(a,(-hmax-z0)/c);b=Math.min(b,(hmax-z0)/c);}
+        if(a>=b)return 0;
+        function segment(lo,hi){
+          if(lo>=hi)return 0;
+          // Refine the depth interval for thin, nearly face-on layers.
+          if(c)for(let j=0;j<3;j++){
+            const r2=u2+Math.max(sq(y0+s*lo),sq(y0+s*hi));
+            const y=y0+s*(lo+hi)/2;
+            const center=warp*Math.sqrt(u2+y*y)*(sa*u+ca*y);
+            const bound=6*f.h*Math.pow((r2+core)*sc,.5*f.beta)+Math.abs(warp)*(hi-lo)*s*Math.sqrt(r2);
+            const len=hi-lo;
+            lo=Math.max(lo,(center-bound-z0)/c);
+            hi=Math.min(hi,(center+bound-z0)/c);
+            if(lo>=hi)return 0;
+            if(hi-lo>=.9*len)break;
+          }
+          const mid=(lo+hi)/2,half=(hi-lo)/2;
+          let sum=0;
+          for(let j=0;j<n;j++){
+            const l=mid+half*X[j],y=y0+s*l,r2=u2+y*y,q=(r2+core)*sc;
+            const midplane=warp?warp*Math.sqrt(r2)*(sa*u+ca*y):0;
+            const z=(z0+c*l-midplane)/f.h;
+            const dz2=z*z*(f.beta===1?1/q:Math.pow(q,-f.beta));
+            if(dz2<=36)sum+=W[j]*(power===-1?1/q:Math.pow(q,power))*Math.exp(-.5*dz2);
+          }
+          return half*norm*sum;
+        }
+        if(u2<ri2){
+          const m=Math.sqrt(ri2-u2);
+          return segment(a,Math.min(b,(-m-y0)/s))+segment(Math.max(a,(m-y0)/s),b);
+        }
+        return segment(a,b);
+      };
+    }
+    if(f.index===4){
+      const R=sq(f.R),I=sq(f.inner),K=sq(f.core);
+      return (u,v)=>{
+        const d=u*u+v*v;
+        if(d>=R)return 0;
+        const hi=Math.sqrt(R-d),lo=Math.sqrt(Math.max(0,I-d)),m=(lo+hi)/2,h=(hi-lo)/2;
+        if(f.slope===2 && K+d>0){
+          const g=Math.sqrt(K+d);
+          return 2*f.rho*(K+R)*(Math.atan(hi/g)-Math.atan(lo/g))/g;
+        }
+        let integral=0;
+        for(let j=0;j<n;j++)integral+=W[j]*Math.pow((d+sq(m+h*X[j])+K)/(R+K),-.5*f.slope);
+        return f.rho*2*h*integral;
+      };
+    }
+    const tail=f.index===5;
+    return (u,v)=>{
+      const x=C*u-S*c*v+(tail?f.L/2:0),y=S*u+C*c*v,z=-s*v;
+      const a=slab(x,dx,tail?0:-f.x,tail?f.L:f.x),
+        b=slab(y,dy,tail?-6*f.y:-f.y,tail?6*f.y:f.y),g=slab(z,dz,tail?-6*f.z:-f.z,tail?6*f.z:f.z);
+      const lo=Math.max(a[0],b[0],g[0]),hi=Math.min(a[1],b[1],g[1]);
+      if(lo>=hi)return 0;
+      const m=(lo+hi)/2,h=(hi-lo)/2;
+      if(!tail)return 2*h*f.time*(1+sq(z+dz*m)+sq(h*dz)/3);
+      let sum=0;
+      for(let j=0;j<n;j++){
+        const l=m+h*X[j];
+        sum+=W[j]*Math.exp(-(x+dx*l)/f.decay-.5*(sq((y+dy*l)/f.y)+sq((z+dz*l)/f.z)));
+      }
+      return f.rho*h*sum;
+    };
+  }
+  // Extend the calculation one stellar radius beyond the visible scan.
+  function integrate(f,view,fast){
+    const W=fast?160:(f.index===2 || (f.index===3 && !view.inc))?640:320;
+    const H=W*3/4,step=6.4/W,pad=Math.ceil(1/step),width=W+2*pad;
+    const sky=new Float32Array(width*H),loss=new Float32Array(width*H),ray=projector(f,view,fast);
+    for(let j=0;j<H;j++){
+      const v=(H/2-j-.5)*step;
+      for(let i=0;i<width;i++){
+        const k=j*width+i;
+        sky[k]=ray((i+.5-width/2)*step,v);
+        loss[k]=-Math.expm1(-sky[k]);
+      }
+    }
+    return {W,H,width,step,pad,sky,loss};
+  }
+  function scan(map,b){
+    const {W,H,width,step,pad,loss}=map,curve=new Float64Array(W+1);
+    let baseline=0;
+    for(let j=0;j<H;j++){
+      const y=(H/2-j-.5)*step-b;
+      if(Math.abs(y)>=1)continue;
+      for(let i=-pad;i<pad;i++){
+        const r2=sq((i+.5)*step)+y*y;
+        if(r2>1)continue;
+        const u=1-Math.sqrt(1-r2),weight=1-.4*u-.15*u*u,first=j*width+i+pad;
+        baseline+=weight;
+        for(let k=0;k<=W;k++)curve[k]+=weight*loss[first+k];
+      }
+    }
+    for(let k=0;k<=W;k++)curve[k]=1-curve[k]/baseline;
+    return curve;
+  }
+  // Rendering
+  function make(tag,cls="",text=""){
+    const node=document.createElement(tag);
+    if(cls)node.className=cls;
+    if(text)node.textContent=text;
+    return node;
+  }
+  const swatch=make("canvas").getContext("2d",{willReadFrequently:true});
+  function color(css){
+    id("hue").style.color=css;
+    swatch.fillStyle=getComputedStyle(id("hue")).color;
+    swatch.fillRect(0,0,1,1);
+    return Array.from(swatch.getImageData(0,0,1,1).data.slice(0,3));
+  }
+  function blend(a,b,r){return a.map((v,i)=>v+(b[i]-v)*r);}
+  const rgb=(a,alpha=1)=>"rgba("+a.map(Math.round).join(",")+","+alpha+")";
+  const logScale=z=>Math.log1p(6*Math.max(0,z))/Math.log(49);
+  const ramp=new Uint8ClampedArray(3*8192),bodyColor=new Uint8ClampedArray(3*256);
+  let bg,day,night,ink,dimInk,line,guide,chartColor;
+  function palette(){
+    const pick=name=>color("var(--"+name+")");
+    day=pick("v-light");night=pick("v-dark");bg=blend(night,pick("purple"),.042);
+    ink=rgb(pick("foreground"));dimInk=rgb(pick("v-ink"));line=rgb(pick("viz-series-1"));
+    guide=rgb(pick("foreground"),.15);chartColor=pick("background");
+    const warm=[bg,blend(night,pick("purple"),.48),pick("purple"),blend(pick("red"),pick("viz-series-4"),.66),
+      blend(pick("orange"),pick("viz-series-2"),.6),pick("yellow"),blend(day,pick("yellow"),.09)];
+    const cool=[blend(night,pick("purple"),.23),blend(night,pick("purple"),.5),
+      blend(pick("purple"),pick("viz-series-1"),.45),blend(pick("viz-series-1"),day,.42),blend(pick("viz-series-1"),day,.91)];
+    function fill(array,stops,scale){
+      const N=array.length/3;
+      for(let i=0;i<N;i++){
+        const x=scale(i/(N-1))*(stops.length-1),k=Math.min(stops.length-2,Math.floor(x));
+        array.set(blend(stops[k],stops[k+1],x-k),3*i);
+      }
+    }
+    fill(bodyColor,cool,t=>t);fill(ramp,warm,t=>logScale(8*t));
+    const g=id("key").getContext("2d"),gradient=g.createLinearGradient(0,0,512,0);
+    warm.forEach((v,i)=>gradient.addColorStop(i/(warm.length-1),rgb(v)));
+    g.fillStyle=gradient;g.fillRect(0,0,512,1);
+    id("ticks").replaceChildren();
+    for(const v of [0,.2,1,3,8]){
+      const tick=make("span","",v===8?"8+":String(v));
+      tick.style.left=100*logScale(v)+"%";id("ticks").append(tick);
+    }
+  }
+  function drawSky(map){
+    const canvas=id("sky"),{width,W,H,pad,sky}=map;
+    if(canvas.width!==W){canvas.width=W;canvas.height=H;}
+    const ctx=canvas.getContext("2d"),img=ctx.createImageData(W,H),pix=img.data;
+    let k=0;
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+      const ix=3*Math.min(8191,Math.round(8191*sky[width*j+i+pad]/8));
+      pix[k++]=ramp[ix];pix[k++]=ramp[ix+1];pix[k++]=ramp[ix+2];pix[k++]=255;
+    }
+    ctx.putImageData(img,0,0);
+  }
+  // A depth-buffered orthographic mesh in the same basis as the column integral.
+  // Only the surface panel uses representative contours or a removed wedge.
+  function drawBody(canvas,f,view,thumb=false,fast=false){
+    const cam=camera(view),W=thumb?280:fast?368:Math.min(1000,4*Math.ceil(Math.max(140,canvas.clientWidth*.5)));
+    const H=thumb?160:W*3/4;
+    if(canvas.width!==W || canvas.height!==H){canvas.width=W;canvas.height=H;}
+    const ctx=canvas.getContext("2d");
+    const image=ctx.createImageData(W,H),pix=image.data,depth=new Float32Array(W*H);depth.fill(-Infinity);
+    const px=thumb?H/4.6:W/6.4;
+    for(let j=0;j<H;j++){
+      const tint=blend(bg,day,.035*(1-j/H));
+      for(let i=0,k=j*W*4;i<W;i++,k+=4){
+        pix[k]=tint[0];pix[k+1]=tint[1];pix[k+2]=tint[2];pix[k+3]=255;
+      }
+    }
+    function vertex(x,y,z,tone){
+      const a=cam.project(x,y,z);
+      return [W/2+px*a[0],H/2-px*a[1],px*a[2],tone];
+    }
+    function triangle(a,b,c){
+      const x0=Math.max(0,Math.ceil(Math.min(a[0],b[0],c[0]))),x1=Math.min(W-1,Math.floor(Math.max(a[0],b[0],c[0]))),
+        y0=Math.max(0,Math.ceil(Math.min(a[1],b[1],c[1]))),y1=Math.min(H-1,Math.floor(Math.max(a[1],b[1],c[1])));
+      if(x1<x0 || y1<y0)return;
+      const bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1],det=bx*cy-by*cx;
+      if(Math.abs(det)<1e-9)return;
+      const ux=cy/det,uy=-cx/det,vx=-by/det,vy=bx/det;
+      const dz=b[2]-a[2],ez=c[2]-a[2],dl=b[4]-a[4],el=c[4]-a[4];
+      for(let y=y0;y<=y1;y++){
+        let u=ux*(x0-a[0])+uy*(y-a[1]),v=vx*(x0-a[0])+vy*(y-a[1]);
+        for(let x=x0,k=x0+W*y;x<=x1;x++,k++,u+=ux,v+=vx){
+          if(u< -1e-6 || v< -1e-6 || u+v>1.000001)continue;
+          const z=a[2]+dz*u+ez*v;
+          if(z<=depth[k])continue;
+          depth[k]=z;
+          const q=3*clamp(Math.round(255*(a[4]+u*dl+v*el)),0,255);
+          pix[4*k]=bodyColor[q];pix[4*k+1]=bodyColor[q+1];pix[4*k+2]=bodyColor[q+2];
+        }
+      }
+    }
+    // Parametric patches with interpolated lighting and sharp seams at rims.
+    function patch(n,m,fn,loop=false){
+      const pts=[];
+      for(let j=0;j<=m;j++){
+        const row=[];
+        for(let i=0;i<=n;i++)row.push(fn(i/n,j/m));
+        pts.push(row);
+      }
+      for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
+        const a=pts[j][i],b=pts[j][i?i-1:loop?n-1:0],c=pts[j][i<n?i+1:loop?1:n];
+        const h=pts[Math.max(0,j-1)][i],k=pts[Math.min(m,j+1)][i];
+        const x=c[0]-b[0],y=c[1]-b[1],z=c[2]-b[2],l=k[0]-h[0],t=k[1]-h[1],r=k[2]-h[2];
+        let nx=y*r-z*t,ny=z*l-x*r,nz=x*t-y*l;
+        const inv=(nz<0?-1:1)/Math.max(1e-16,Math.hypot(nx,ny,nz));
+        nx*=inv;ny*=inv;nz*=inv;
+        const diffuse=Math.max(0,-.6*nx+.52*ny+.608*nz),rim=Math.max(0,.24*nx-.93*ny+.28*nz);
+        const gloss=Math.pow(Math.max(0,-.335*nx+.29*ny+.896*nz),21);
+        a[4]=a[3]*(.15+.57*diffuse+.22*gloss+.19*rim+.12*Math.pow(1-nz,3))+.045;
+      }
+      for(let j=0;j<m;j++)for(let i=0;i<n;i++){
+        const a=pts[j][i],b=pts[j][i+1],c=pts[j+1][i+1],d=pts[j+1][i];
+        triangle(a,b,c);triangle(a,c,d);
+      }
+    }
+    const n=thumb?48:fast?72:144,m=n/2;
+    function ball(a,b,c,start=0,span=2*PI,tone=1){
+      patch(n,m,(u,v)=>{
+        const t=start+span*u,p=(v-.5)*(PI-1e-6),r=Math.cos(p);
+        return vertex(a*r*Math.cos(t),b*r*Math.sin(t),c*Math.sin(p),tone);
+      },span===2*PI);
+    }
+    const contours=[];
+    function surface(inner,outer,top,bottom,tone){
+      function point(u,r,v){
+        const angle=2*PI*u,high=top(r,angle),low=bottom(r,angle);
+        return vertex(r*Math.cos(angle),r*Math.sin(angle),low+v*(high-low),tone*(.84+.16*r/outer));
+      }
+      for(const v of [0,1])patch(n,f.index===3?m/2:3,(u,w)=>point(u,inner+(outer-inner)*w,v),true);
+      for(const r of [inner,outer])if(r>0)patch(n,1,(u,w)=>point(u,r,w),true);
+      if(!thumb && f.index===3){
+        for(const side of [0,1]){
+          for(let j=1;j<6;j++)contours.push([u=>point(u,inner+(outer-inner)*j/6,side),.26]);
+          for(let i=0;i<16;i++)contours.push([u=>point(i/16,inner+(outer-inner)*u,side),.16]);
+        }
+        contours.push([u=>point(u,outer,.5),.65]);
+      }
+    }
+    if(f.index===0)ball(f.a,f.b,f.c);
+    if(f.index===1){const a=Math.min(2,f.cut);ball(f.x*a,f.y*a,f.z*a);}
+    if(f.index===2){
+      let inside=f.inner;
+      for(const [r,h] of f.zones){
+        if(h>0)surface(inside,r,()=>f.h,()=>-f.h,.7+.3*Math.sqrt(h/1.2));
+        inside=r;
+      }
+    }
+    if(f.index===3){
+      const z=(r,a,side)=>f.amp*sq(r/f.R)*Math.sin(a-f.angle)+
+        side*f.h*Math.pow((r*r+sq(f.core))/(sq(f.R)+sq(f.core)),f.beta/2);
+      surface(f.inner,f.R,(r,a)=>z(r,a,1),(r,a)=>z(r,a,-1),1.04);
+    }
+    if(f.index===4){
+      const start=.78*PI,span=1.44*PI;
+      ball(f.R,f.R,f.R,start,span,.95);
+      if(f.inner)ball(f.inner,f.inner,f.inner,start,span,.6);
+      for(const a of [start,start+span])patch(m,16,(u,v)=>{
+        const p=PI*(u-.5),r=f.inner+(f.R-f.inner)*v;
+        return vertex(r*Math.cos(p)*Math.cos(a),r*Math.cos(p)*Math.sin(a),r*Math.sin(p),1.13-.48*v);
+      });
+    }
+    if(f.index===5){
+      const end=Math.min(2*f.decay,f.L);
+      function outline(u,x,k){
+        const a=2*PI*u,r=k*Math.sqrt(Math.max(0,4-2*x/f.decay));
+        return vertex(x-f.L/2,r*f.y*Math.cos(a),r*f.z*Math.sin(a),1.04-.21*x/end);
+      }
+      patch(n,m,(u,v)=>outline(u,end*(1-sq(1-v)),1),true);
+      for(const x of [0,end])patch(n,1,(u,v)=>outline(u,x,v),true);
+    }
+    if(f.index===6){
+      for(const a of [-1,1]){
+        patch(1,1,(u,v)=>vertex((2*u-1)*f.x,(2*v-1)*f.y,a*f.z,1.12));
+        patch(1,20,(u,v)=>vertex(a*f.x,(2*u-1)*f.y,(2*v-1)*f.z,.7+.42*sq(2*v-1)));
+        patch(1,20,(u,v)=>vertex((2*u-1)*f.x,a*f.y,(2*v-1)*f.z,.7+.42*sq(2*v-1)));
+      }
+    }
+    ctx.putImageData(image,0,0);
+    if(thumb)return;
+    // A dim local reference grid is occluded by the visible surface.
+    const k=W/Math.max(1,canvas.clientWidth);
+    // Contours on the two scale-height surfaces, clipped against the depth buffer.
+    for(const [fn,opacity] of contours){
+      ctx.beginPath();ctx.lineWidth=k*.78;ctx.strokeStyle=rgb(day,opacity);
+      let last=false;
+      for(let t=0;t<=W;t++){
+        const [x,y,z]=fn(t/W),idx=Math.round(x)+W*Math.round(y);
+        const visible=x>=0 && x<W && y>=0 && y<H && Math.abs(depth[idx]-z)<2.8;
+        if(visible){if(last)ctx.lineTo(x,y);else ctx.moveTo(x,y);}
+        last=visible;
+      }
+      ctx.stroke();
+    }
+    ctx.save();ctx.strokeStyle=rgb(day,.12);ctx.lineWidth=Math.max(.5,k*.65);
+    for(let j=-4;j<=4;j++)for(let axis=0;axis<2;axis++){
+      ctx.beginPath();let last=false;
+      for(let i=-W/2;i<=W/2;i++){
+        const a=i/px,b=j*.5;
+        if(a*a+b*b>6.3)continue;
+        const [x,y,z]=axis?vertex(a,b,0,0):vertex(b,a,0,0);
+        const visible=x>=0 && x<W && y>=0 && y<H && !Number.isFinite(depth[Math.round(x)+W*Math.round(y)]);
+        if(visible){if(last)ctx.lineTo(x,y);else ctx.moveTo(x,y);}
+        last=visible;
+      }
+      ctx.stroke();
+    }
+    ctx.scale(k,k);
+    ctx.lineWidth=1.25;ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="11px system-ui";
+    const x0=37,y0=H/k-37;
+    for(const [x,y,z,l] of [[1,0,0,"x"],[0,1,0,"y"],[0,0,1,"z"]]){
+      const [u,v]=cam.project(x,y,z);
+      if(Math.hypot(u,v)<.24)continue;
+      ctx.strokeStyle=rgb(day,.62);ctx.fillStyle=rgb(day,.94);
+      ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x0+u*21,y0-v*21);ctx.stroke();
+      ctx.fillText(l,x0+u*29,y0-v*29);
+    }
+    ctx.restore();
+  }
+  // Linked scan
+  let field,mapping,curve,frame=0,animation=0,dirty=0;
+  const buttons=[],thumbs=[];
+  function syncCanvas(el){
+    const w=el.clientWidth,h=el.clientHeight,ratio=Math.min(3,window.devicePixelRatio||1);
+    const W=Math.max(1,Math.round(w*ratio)),H=Math.max(1,Math.round(h*ratio));
+    if(W!==el.width || H!==el.height){el.width=W;el.height=H;}
+    const ctx=el.getContext("2d");
+    ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
+    return [ctx,w,h];
+  }
+  function drawStar(){
+    const [ctx,w,h]=syncCanvas(id("star")),v=state.view;
+    const r=w/6.4,x=w/2+v.x*r,y=h/2-v.b*r;
+    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);
+    ctx.setLineDash([4,5]);ctx.strokeStyle=rgb(night,.68);ctx.lineWidth=2.4;ctx.stroke();
+    ctx.strokeStyle=rgb(day,.83);ctx.lineWidth=1;ctx.stroke();
+    ctx.setLineDash([]);ctx.beginPath();ctx.arc(x,y,r,0,2*PI);
+    ctx.strokeStyle=rgb(night,.7);ctx.lineWidth=3.2;ctx.stroke();
+    ctx.strokeStyle=rgb(day,.98);ctx.lineWidth=1.4;ctx.stroke();
+    ctx.font="11px system-ui";ctx.textBaseline="middle";ctx.textAlign="left";ctx.fillStyle=rgb(day,.94);
+    const y0=h-19;
+    ctx.strokeStyle=rgb(night,.78);ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(15,y0);ctx.lineTo(15+r,y0);ctx.stroke();
+    ctx.strokeStyle=rgb(day,.86);ctx.lineWidth=1.6;ctx.stroke();
+    ctx.fillText("1 R★",22+r,y0);
+    ctx.textAlign="right";ctx.fillText("○  Star",w-14,y0);
+  }
+  function nameOf(i=state.active){
+    return variants[i][state.modes[i]] || labels[i];
+  }
+  function curveID(){
+    return nameOf()+" · "+state.view.inc+"°";
+  }
+  function fluxAt(q,x){
+    const j=clamp((x+3.2)/6.4*(q.length-1),0,q.length-1),a=Math.floor(j);
+    return q[a]+(j-a)*(q[Math.min(a+1,q.length-1)]-q[a]);
+  }
+  const left=39,right=10;
+  function drawCurve(){
+    if(!curve)return;
+    const [ctx,w,h]=syncCanvas(id("curve")),v=state.view;
+    if(!w||!h)return;
+    const pin=state.pin,min=Math.min(...curve);
+    const bottom=Math.min(.9,Math.max(0,Math.floor((Math.min(min,pin?Math.min(...pin.values):1)-.01)*10)/10));
+    const width=w-left-right,top=21,base=h-38,px=x=>left+(x+3.2)*width/6.4,py=y=>top+(1-y)*(base-top)/(1-bottom);
+    ctx.font="11px system-ui";ctx.fillStyle=dimInk;ctx.textBaseline="middle";
+    ctx.fillText("Relative flux",left,7);
+    ctx.textAlign="right";
+    for(let j=0;j<=2;j++){
+      const f=1-(1-bottom)*j/2;
+      ctx.strokeStyle=guide;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,py(f));ctx.lineTo(w-right,py(f));ctx.stroke();
+      ctx.fillText(f.toFixed(2),left-7,py(f));
+    }
+    ctx.textAlign="center";
+    for(const x of [-3,-2,-1,0,1,2,3])ctx.fillText(String(x).replace("-","−"),px(x),base+11);
+    ctx.fillText("Star center x [R★]",left+width/2,h-7);
+    const path=(q,ref)=>{
+      ctx.lineWidth=ref?1.7:2.2;ctx.strokeStyle=ref?dimInk:line;ctx.setLineDash(ref?[5,4]:[]);
+      ctx.beginPath();
+      for(let j=0;j<q.length;j++){
+        const x=left+width*j/(q.length-1),y=py(q[j]);
+        if(j===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    };
+    path(curve,false);if(pin)path(pin.values,true);
+    const now=fluxAt(curve,v.x),x=px(v.x);
+    ctx.beginPath();ctx.setLineDash([2,3]);ctx.strokeStyle=dimInk;ctx.lineWidth=.8;
+    ctx.moveTo(x,top);ctx.lineTo(x,base);ctx.stroke();ctx.setLineDash([]);
+    ctx.beginPath();ctx.fillStyle=line;ctx.arc(x,py(now),4.4,0,2*PI);ctx.fill();
+    ctx.lineWidth=1.45;ctx.strokeStyle=rgb(chartColor);ctx.stroke();
+    const pct=f=>((1-f)*100).toFixed(1)+"%";
+    id("current").textContent=curveID();
+    id("reference").hidden=!pin;id("pinned").textContent=pin?"Pinned "+pin.label:"";
+    id("pin").textContent=pin?"Unpin":"Pin curve";
+    id("flux").textContent="Dip here "+pct(now);
+    id("depth").textContent=pin?"Pinned here "+pct(fluxAt(pin.values,v.x)):"Deepest dip "+pct(min);
+    id("curve").setAttribute("aria-label",curveID()+". Relative flux "+now.toFixed(3)+" at stellar x "+v.x.toFixed(2)+". Deepest dip "+pct(min)+".");
+  }
+  function drawThumb(i){
+    drawBody(thumbs[i],model(state,i),{inc:i===3?44:55,az:i===3?26:-26},true);
+  }
+  // level 1 moves the star, 2 also changes its path, 3 changes a column, 4 changes the shape.
+  function render(level=4,fast=false){
+    if(!mapping)level=4;
+    const v=state.view;
+    if(level>=3){
+      field=model(state);mapping=integrate(field,v,fast);
+      drawBody(id("mesh"),field,v,false,fast);
+      drawSky(mapping);
+      if(level>=4 && !fast && state.active<6)drawThumb(state.active);
+      id("face").setAttribute("aria-pressed",String(v.inc===0));
+      id("edge").setAttribute("aria-pressed",String(v.inc===90));
+    }
+    if(level>=2)curve=scan(mapping,v.b);
+    drawStar();drawCurve();
+  }
+  function queue(level){
+    dirty=Math.max(dirty,level);
+    if(frame)return;
+    frame=requestAnimationFrame(()=>{frame=0;render(dirty,true);dirty=0;});
+  }
+  function settle(level=4){
+    cancelAnimationFrame(frame);frame=0;
+    render(Math.max(level,dirty));dirty=0;
+    id("result").textContent=curveID()+". "+id("flux").textContent+". "+id("depth").textContent;
+  }
+  // Parameter controls
+  const refreshView=[],refreshFamily=[];
+  function bounds(){
+    for(const i of [2,3,4]){
+      const p=state.p[i];
+      p.inner=Math.min(p.inner,+(p.R-.02).toFixed(2));
+      if(i!==2 && !p.inner && !p.core)p.core=+(p.R/4).toFixed(2);
+    }
+    const n=state.p[2].n;
+    state.zone=Math.min(state.zone,n-1);
+    let r=0;
+    for(let k=0;k<n-1;k++){
+      const b=state.rings[k];
+      b.r=+clamp(b.r,r+.01,1-.01*(n-1-k)).toFixed(2);
+      r=b.r;
+    }
+  }
+  function sync(){
+    for(const fn of refreshView)fn();
+    for(const fn of refreshFamily)fn();
+  }
+  function control(host,obj,key,spec,level=4,limit=null){
+    const [name,lo,hi,step]=spec;
+    const row=make("div","viz-controls"),label=make("label","form-label");
+    const input=make("input","form-range"),value=make("output","tabular-nums");
+    input.type="range";input.step=step;input.id=(obj===state.view?"vol-view-":"vol-input-")+key;
+    label.htmlFor=input.id;value.setAttribute("for",input.id);
+    label.append(make("span","",name),value,input);row.append(label);host.append(row);
+    const display=()=>{
+      const [min,max]=limit?limit():[lo,hi];
+      input.min=min;input.max=max;
+      if(input.valueAsNumber!==obj[key])input.value=obj[key];
+      value.textContent=Number(obj[key]).toFixed((String(step).split(".")[1]||"").length);
+    };
+    (level===4?refreshFamily:refreshView).push(display);display();
+    input.addEventListener("input",()=>{
+      if(key==="time")pause();
+      obj[key]=input.valueAsNumber;bounds();sync();queue(level);
+    });
+    input.addEventListener("change",()=>settle(level));
+  }
+  function picker(host,key,name,labels,current,select){
+    const row=make("div","viz-controls"),label=make("label","form-label");
+    const el=make("select","form-select");
+    el.id="vol-input-"+key;label.htmlFor=el.id;
+    labels.forEach((v,i)=>el.add(new Option(v,String(i))));
+    el.selectedIndex=current;
+    el.addEventListener("change",()=>{
+      pause();select(el.selectedIndex);bounds();buildFamily();settle();
+      id("input-"+key)?.focus({preventScroll:true});
+    });
+    label.append(make("span","",name),el);row.append(label);host.append(row);
+  }
+  function choices(host,labels,selected,choose){
+    host.replaceChildren();
+    labels.forEach((text,i)=>{
+      const b=make("button","btn btn-sm",text);b.type="button";
+      b.setAttribute("aria-pressed",String(i===selected));
+      b.addEventListener("click",()=>{
+        if(i===selected)return;
+        pause();choose(i);host.children[i]?.focus({preventScroll:true});
+      });
+      host.append(b);
+    });
+  }
+  function buildView(){
+    refreshView.length=0;
+    for(const s of ["tilt","az","path"])id(s).replaceChildren();
+    for(const [host,key,level] of [["tilt","inc",3],["az","az",3],["path","x",1],["path","b",2]])
+      control(id(host),state.view,key,sight[key],level);
+  }
+  function buildFamily(){
+    const i=state.active,p=state.p[i],mode=state.modes[i];
+    const name=constructors[i][mode],desc=i===1 && p.cut<2?"Cutoff surface":surfaces[i][mode];
+    id("name").textContent=name;
+    id("surface").textContent=desc;
+    id("mesh").setAttribute("aria-label",name+" in three dimensions. "+desc+". Rotate with inclination and azimuth.");
+    id("sky").setAttribute("aria-label",name+" integrated through the full volume. The outline is one stellar radius.");
+    buttons.forEach((b,k)=>b.setAttribute("aria-pressed",String(i===k)));
+    choices(id("presets"),variants[i],mode,k=>{
+      state.modes[i]=k;state.groups[i]=0;
+      buildFamily();settle();
+    });
+    const groups=i===3?["Geometry","Density",...(mode?["Warp"]:[])]:
+        i===2 && !mode?["Geometry","Zones"]:[];
+    const g=groups[state.groups[i]]?state.groups[i]:0;
+    choices(id("groups"),groups,g,k=>{state.groups[i]=k;buildFamily();});
+    refreshFamily.length=0;
+    const host=id("settings");host.replaceChildren();
+    id("detail").textContent=["Solid dimensions","Gaussian cloud","Disk parameters","Disk parameters","Spherical shell","Exponential tail","Custom box · test profile"][i];
+    function add(key,spec=specs[i][key]){
+      const limits=key==="inner"?()=>[0,+(p.R-.02).toFixed(2)]:key==="core"?()=>[p.inner?0:.01,spec[2]]:null;
+      control(host,p,key,spec,4,limits);
+    }
+    const many=keys=>keys.forEach(k=>add(k));
+    if(i===0){
+      if(mode){add("a",dim("Radius",1.86));add("rho");}
+      else many(["a","b","c","rho"]);
+    } else if(i===2){
+      if(g===0){
+        many(["R","inner","h"]);
+        if(mode)add("column");
+      } else {
+        picker(host,"n","Radial zones",Array.from({length:10},(_,k)=>String(k+1)),p.n-1,k=>{
+          p.n=k+1;
+          for(let j=0;j<p.n-1;j++)state.rings[j].r=+((j+1)/p.n).toFixed(2);
+        });
+        picker(host,"zone","Zone",Array.from({length:p.n},(_,k)=>"Zone "+(k+1)),state.zone,k=>state.zone=k);
+        const j=state.zone,b=state.rings[j];
+        if(j<p.n-1)control(host,b,"r",["Outer edge · fraction of span",.01,.99,.01,.5],4,
+          ()=>[j?+(state.rings[j-1].r+.01).toFixed(2):.01,j<p.n-2?+(state.rings[j+1].r-.01).toFixed(2):.99]);
+        control(host,b,"h",["Face-on column",0,3,.01,.7]);
+        const note=make("div","text-small v-note");host.append(note);
+        const info=()=>{
+          const zones=model(state).zones;
+          note.textContent="Radius "+(j?zones[j-1][0]:p.inner).toFixed(2)+" – "+zones[j][0].toFixed(2)+" R★";
+        };
+        refreshFamily.push(info);info();
+      }
+    } else if(i===3){
+      if(g===0)many(["R","inner","h","beta"]);
+      if(g===1){
+        picker(host,"norm","Normalization",["Outer column","Dust mass"],+state.useMass,k=>{
+          const field=model(state),key=k?"mass":"column",newValue=k?field.column*area(field):field.column;
+          const spec=specs[3][key];
+          p[key]=+clamp(newValue,spec[1],spec[2]).toFixed(2);
+          state.useMass=!!k;
+        });
+        add(state.useMass?"mass":"column");many(["slope","core"]);
+      }
+      if(g===2){
+        many(["amp","phase","omega","epoch","time"]);
+        const play=make("button","btn btn-sm","Play warp");play.id="vol-play";play.type="button";
+        play.addEventListener("click",()=>{
+          if(animation){pause();settle();return;}
+          play.textContent="Pause warp";
+          let last=performance.now();
+          const tick=now=>{
+            if(!root.isConnected)return;
+            if(now-last>55){
+              p.time=+( (p.time+Math.min(now-last,180)/1000)%8 ).toFixed(2);
+              sync();render(4,true);last=now;
+            }
+            animation=requestAnimationFrame(tick);
+          };
+          animation=requestAnimationFrame(tick);
+        });
+        host.append(play);
+      }
+    } else {
+      many(Object.keys(specs[i]));
+      if(i===1)refreshFamily.push(()=>{id("surface").textContent=p.cut<2?"Cutoff surface":"2σ surface";});
+    }
+  }
+  function pause(){
+    if(!animation)return;
+    cancelAnimationFrame(animation);animation=0;
+    if(id("play"))id("play").textContent="Play warp";
+    render();
+  }
+  function switchTo(i){
+    if(state.active===i)return;
+    pause();state.active=i;buildFamily();settle();
+  }
+  for(let i=0;i<6;i++){
+    const group=make("div","v-choice"),c=make("canvas","cursor-interaction");
+    const b=make("button","btn btn-sm viz-tile",labels[i]);
+    c.setAttribute("aria-hidden","true");b.type="button";
+    b.setAttribute("aria-controls","vol-mesh vol-sky vol-settings");
+    b.addEventListener("click",()=>switchTo(i));c.addEventListener("click",()=>switchTo(i));
+    group.append(c,b);id("gallery").append(group);thumbs.push(c);buttons.push(b);
+  }
+  buttons.push(id("custom"));id("custom").addEventListener("click",()=>switchTo(6));
+  for(const [key,angle] of [["face",0],["edge",90]]){
+    id(key).addEventListener("click",()=>{
+      pause();state.view.inc=angle;sync();settle(3);
+    });
+  }
+  id("pin").addEventListener("click",()=>{
+    pause();
+    state.pin=state.pin?null:{label:curveID(),values:Array.from(curve,v=>+v.toFixed(6))};
+    settle(1);
+  });
+  // Interaction
+  function drag(canvas,level,move){
+    let from=null;
+    function end(evt){
+      if(!from || from.id!==evt.pointerId)return;
+      if(evt.type==="pointerup")position(evt);
+      from=null;settle(level);
+    }
+    function position(evt){
+      const rect=canvas.getBoundingClientRect();
+      move(evt.clientX-rect.left,evt.clientY-rect.top,rect.width,rect.height,from);
+      sync();
+    }
+    function update(evt){
+      if(!from || from.id!==evt.pointerId)return;
+      if(evt.type==="pointermove" && evt.buttons===0){end(evt);return;}
+      position(evt);queue(level);
+    }
+    canvas.addEventListener("pointerdown",evt=>{
+      if(from || evt.button!==0)return;
+      pause();
+      const rect=canvas.getBoundingClientRect();
+      from={id:evt.pointerId,x:evt.clientX-rect.left,y:evt.clientY-rect.top,az:state.view.az,inc:state.view.inc};
+      update(evt);canvas.setPointerCapture(evt.pointerId);
+    });
+    canvas.addEventListener("pointermove",update);
+    for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,end);
+  }
+  drag(id("mesh"),3,(x,y,w,h,origin)=>{
+    const delta=Math.round(180*(x-origin.x)/w);
+    state.view.az=((origin.az-delta+540)%360+360)%360-180;
+    state.view.inc=clamp(origin.inc+Math.round(110*(y-origin.y)/h),0,90);
+  });
+  function scanX(x){
+    state.view.x=Math.round(clamp(x,-3.2,3.2)*50)/50;
+  }
+  drag(id("star"),2,(x,y,w,h)=>{
+    scanX(6.4*(x/w-.5));state.view.b=+clamp((.5-y/h)*4.8,-1.35,1.35).toFixed(2);
+  });
+  drag(id("curve"),1,(x,y,w)=>scanX(6.4*((x-left)/(w-left-right)-.5)));
+  function redraw(){
+    palette();thumbs.forEach((_,i)=>drawThumb(i));render(3);
+  }
+  bounds();buildView();buildFamily();redraw();
+  const resize=new ResizeObserver(()=>{
+    if(root.hidden)return;
+    drawBody(id("mesh"),model(state),state.view);
+    drawStar();drawCurve();
+  });
+  resize.observe(id("mesh"));resize.observe(id("curve"));
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",redraw);
+  return pause;
+}
+</script>
+</body>
+</html>

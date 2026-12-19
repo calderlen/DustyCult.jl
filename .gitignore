@@ -1,0 +1,6 @@
+.DS_Store
+
+# Julia coverage and allocation reports
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
