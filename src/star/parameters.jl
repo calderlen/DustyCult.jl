@@ -75,24 +75,12 @@ function GravityDarkeningParams(;
     polar_radius_ratio=nothing,
     wavelength_unit_m=1e-9,
 )
-    promoted = promote(
-        rotation_fraction,
-        beta,
-        inclination,
-        position_angle,
-        polar_temperature,
-        wavelength_unit_m,
-    )
-    promoted_polar_ratio = polar_radius_ratio === nothing ? nothing : convert(typeof(first(promoted)), polar_radius_ratio)
-    GravityDarkeningParams(
-        promoted[1],
-        promoted[2],
-        promoted[3],
-        promoted[4],
-        promoted[5],
-        promoted_polar_ratio,
-        promoted[6],
-    )
+    params = (rotation_fraction, beta, inclination, position_angle, polar_temperature)
+    if polar_radius_ratio === nothing
+        rotation, exponent, inc, angle, temp, unit = promote(params..., wavelength_unit_m)
+        return GravityDarkeningParams(rotation, exponent, inc, angle, temp, nothing, unit)
+    end
+    GravityDarkeningParams(promote(params..., polar_radius_ratio, wavelength_unit_m)...)
 end
 
 """Stellar radius, disk-mean intensity scale before gravity darkening, and surface profiles."""

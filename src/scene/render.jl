@@ -105,7 +105,7 @@ function _thermal_flux(scene, t, wavelengths, weights, state)
         end
         pose = state.medium_poses[index]
         area_factor = _has_volume(medium.field) ? 1.0 : abs(pose.orientation[9])
-        iszero(area_factor) && continue
+        _parallel(area_factor) && continue
         physics = state.medium_physics[index]
         eq = medium.equilibrium
         temperature = if eq === nothing
@@ -230,12 +230,12 @@ function _predict_observation(scene, dataset, i, row, cache, event)
     flux >= 0 || throw(ArgumentError("modeled scene flux cannot be negative"))
     row.mode === :direct && return row.scale * flux
     if row.mode === :magnitude_zero_point
-        return -2.5 * log10(_scene_magnitude_positive_flux(row.scale * flux) / row.zero_point)
+        return 2.5 * (log10(row.zero_point) - _scene_log10_flux(flux, log10(row.scale)))
     end
 
     reference = _reference_flux(scene, c, row, cache, event)
-    ratio = flux / reference
-    row.mode === :ratio ? ratio : row.baseline - 2.5 * log10(_scene_magnitude_positive_flux(ratio))
+    row.mode === :ratio && return flux / reference
+    row.baseline - 2.5 * _scene_log10_flux(flux, -log10(reference))
 end
 
 function _reference_flux(scene, c, row, cache, event)
@@ -250,17 +250,23 @@ function _reference_flux(scene, c, row, cache, event)
 end
 
 """
-Return a positive value suitable for a magnitude logarithm.
+Return the base-10 logarithm of the calibrated flux for a magnitude.
 
 Exact zero flux is physically allowed for a complete eclipse and can also
 arise by underflow in an opaque prior proposal.  A magnitude-only Float64
 floor converts that case to a finite, effectively impossible prediction while
 preserving a zero tangent for ForwardDiff. Flux-space predictions remain zero.
 """
-function _scene_magnitude_positive_flux(value)
+function _scene_log10_flux(value, log_gain=0)
     primal = _scene_primal_value(value)
     primal >= 0 || throw(ArgumentError("magnitude conversion requires non-negative flux"))
-    iszero(primal) ? one(value) * floatmin(Float64) : value
+    iszero(primal) && return zero(value) + log10(floatmin(Float64))
+    # Scale subnormal values exactly so ForwardDiff can form the reciprocal
+    # in the log derivative without overflowing before multiplying the tangent.
+    if primal < floatmin(typeof(float(primal)))
+        return log10(value * 0x1p64) - log10(0x1p64) + log_gain
+    end
+    log10(value) + log_gain
 end
 
 """A separately parameterized physical scene for every event window."""

@@ -487,18 +487,22 @@ end
 function _spot_temperature_contrast(emitter, wavelength, temperature_ratio)
     temperature = source_temperature(emitter)
     temperature === nothing && return temperature_ratio^4
-    spectrum = source_spectrum(emitter)
-    wavelength_unit_m = _source_spectrum_wavelength_unit(spectrum)
     planck_temperature_contrast(
         wavelength,
         temperature * temperature_ratio,
         temperature;
-        wavelength_unit_m,
+        wavelength_unit_m=_spot_wavelength_unit(emitter),
     )
 end
 
-_source_spectrum_wavelength_unit(::AbstractSourceSpectrum) = 1e-9
-_source_spectrum_wavelength_unit(spectrum::BlackbodySourceSpectrum) = spectrum.wavelength_unit_m
+function _spot_wavelength_unit(emitter)
+    spectrum = source_spectrum(emitter)
+    spectrum isa BlackbodySourceSpectrum && return spectrum.wavelength_unit_m
+    if emitter isa StellarPhotosphere && emitter.star.gravity_darkening !== nothing
+        return emitter.star.gravity_darkening.wavelength_unit_m
+    end
+    1e-9
+end
 
 
 function _source_transient_activity(t, birth_time, lifetime, growth_time, decay_time)

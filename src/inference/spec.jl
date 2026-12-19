@@ -164,10 +164,15 @@ end
 predict_scene(spec, scene, observations) = spec.predictor(scene, observations)
 _default_scene_predictor(scene, observations) = predict_observations(scene, observations)
 
-function _require_unique_scene_parameter_names(parameters)
+function _require_unique_scene_parameter_names(parameters; reserved=())
     sampled_names = getfield.(parameters, :sampled_name)
     physical_names = getfield.(parameters, :physical_name)
     allunique(sampled_names) || throw(ArgumentError("sampled scene parameter names must be unique"))
     allunique(physical_names) || throw(ArgumentError("physical scene parameter names must be unique"))
+    for name in reserved
+        (name in sampled_names || name in physical_names) && throw(ArgumentError(
+            "parameter name $name is reserved for posterior table metadata",
+        ))
+    end
     nothing
 end

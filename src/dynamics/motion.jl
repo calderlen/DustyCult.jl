@@ -137,10 +137,12 @@ struct Pose3D{T<:Real}
 
     function Pose3D{T}(
         position::SceneVector3{T},
-        orientation::NTuple{9,T},
+        orientation::NTuple{9,<:Real},
     ) where {T<:Real}
+        # Validate at the precision used to construct the rotation. A higher
+        # precision position cannot recover digits lost in a Float32 rotation.
         _validate_pose_components(position, orientation)
-        new{T}(position, orientation)
+        new{T}(position, _widen_rotation(T, orientation))
     end
 end
 
@@ -152,16 +154,9 @@ function Pose3D(
     all(value -> value isa Real, orientation) || throw(ArgumentError(
         "orientation entries must be real",
     ))
-    values = promote(position.x, position.y, position.z, orientation...)
-    T = typeof(values[1])
-    Pose3D{T}(
-        SceneVector3{T}(values[1], values[2], values[3]),
-        (
-            values[4], values[5], values[6],
-            values[7], values[8], values[9],
-            values[10], values[11], values[12],
-        ),
-    )
+    rotation = promote(orientation...)
+    T = promote_type(typeof(position.x), typeof(first(rotation)))
+    Pose3D{T}(SceneVector3{T}(position.x, position.y, position.z), rotation)
 end
 
 Pose3D(
@@ -251,12 +246,13 @@ Return a row-major rotation matrix for a right-handed axis-angle rotation.
 The axis is normalized internally and must be nonzero.
 """
 function axis_angle_orientation(axis::SceneVector3, angle)
+    ax, ay, az, angle = promote(axis.x, axis.y, axis.z, float(angle))
+    axis = SceneVector3(ax, ay, az)
     axis_norm = scene_norm(axis)
     axis_norm > 0 || throw(ArgumentError("rotation axis must be nonzero"))
     unit_axis = axis / axis_norm
     x, y, z = unit_axis.x, unit_axis.y, unit_axis.z
-    cosine = cos(angle)
-    sine = sin(angle)
+    sine, cosine = sincos(angle)
     complement = one(cosine) - cosine
     (
         cosine + x * x * complement,
@@ -274,6 +270,21 @@ end
 axis_angle_orientation(axis::Tuple{Vararg{Real,3}}, angle) =
     axis_angle_orientation(SceneVector3(axis), angle)
 
+_rotation_tolerance(T) = max(1e-8, 8eps(float(_scene_primal_value(one(T)))))
+
+# Re-orthogonalize a valid lower-precision basis when widening it. Otherwise
+# its original roundoff can fail validation on the next pose composition.
+function _widen_rotation(::Type{T}, r::NTuple{9,R}) where {T,R}
+    _rotation_tolerance(R) <= _rotation_tolerance(T) && return r
+    x = SceneVector3{T}(r[1], r[4], r[7])
+    y = SceneVector3{T}(r[2], r[5], r[8])
+    x = x / scene_norm(x)
+    z = scene_cross(x, y)
+    z = z / scene_norm(z)
+    y = scene_cross(z, x)
+    (x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z)
+end
+
 function _validate_pose_components(position, orientation)
     all(isfinite, Tuple(position)) || throw(ArgumentError("pose position must be finite"))
     all(isfinite, orientation) || throw(ArgumentError("pose orientation must be finite"))
@@ -281,7 +292,7 @@ function _validate_pose_components(position, orientation)
     column_x = SceneVector3(orientation[1], orientation[4], orientation[7])
     column_y = SceneVector3(orientation[2], orientation[5], orientation[8])
     column_z = SceneVector3(orientation[3], orientation[6], orientation[9])
-    tolerance = 1e-8
+    tolerance = _rotation_tolerance(eltype(orientation))
     unit_value = one(scene_dot(column_x, column_x))
     for (name, column) in (("x", column_x), ("y", column_y), ("z", column_z))
         abs(scene_dot(column, column) - unit_value) <= tolerance || throw(ArgumentError(
@@ -311,7 +322,9 @@ function _scene_matvec(matrix::NTuple{9,<:Real}, vector::SceneVector3)
     )
 end
 
-function _scene_matmul(left::NTuple{9,<:Real}, right::NTuple{9,<:Real})
+function _scene_matmul(a::NTuple{9,A}, b::NTuple{9,B}) where {A<:Real,B<:Real}
+    T = promote_type(A, B)
+    left, right = _widen_rotation(T, a), _widen_rotation(T, b)
     ntuple(Val(9)) do linear_index
         row = (linear_index - 1) ÷ 3 + 1
         column = (linear_index - 1) % 3 + 1
@@ -333,23 +346,22 @@ _scene_identity_orientation(value) = (
     zero(value), zero(value), one(value),
 )
 
-_scene_rotation_x(angle) = (
-    one(angle), zero(angle), zero(angle),
-    zero(angle), cos(angle), -sin(angle),
-    zero(angle), sin(angle), cos(angle),
-)
+function _scene_rotation_x(angle)
+    s, c = sincos(angle)
+    z, u = zero(c), one(c)
+    (u, z, z, z, c, -s, z, s, c)
+end
 
-_scene_rotation_z(angle) = (
-    cos(angle), -sin(angle), zero(angle),
-    sin(angle), cos(angle), zero(angle),
-    zero(angle), zero(angle), one(angle),
-)
+function _scene_rotation_z(angle)
+    s, c = sincos(angle)
+    z, u = zero(c), one(c)
+    (c, -s, z, s, c, z, z, z, u)
+end
 
-_scene_orbital_orientation(inclination, ascending_node, argument_of_periapsis) =
-    _scene_matmul(
-        _scene_matmul(_scene_rotation_z(ascending_node), _scene_rotation_x(inclination)),
-        _scene_rotation_z(argument_of_periapsis),
-    )
+function _scene_orbital_orientation(inclination, ascending_node, argument_of_periapsis)
+    inc, node, arg = promote(float(inclination), float(ascending_node), float(argument_of_periapsis))
+    _scene_matmul(_scene_matmul(_scene_rotation_z(node), _scene_rotation_x(inc)), _scene_rotation_z(arg))
+end
 
 """Return the rigid pose for a motion at time `t`."""
 motion_pose(motion::AbstractMotion, t) = Pose3D(motion_state(motion, t).position)
@@ -415,7 +427,8 @@ function kepler_period(semi_major_axis, total_mass; gravitational_constant=1.0)
     semi_major_axis > 0 || throw(ArgumentError("semi_major_axis must be positive"))
     total_mass > 0 || throw(ArgumentError("total_mass must be positive"))
     gravitational_constant > 0 || throw(ArgumentError("gravitational_constant must be positive"))
-    2pi * sqrt(semi_major_axis^3 / (gravitational_constant * total_mass))
+    a, mass, G = promote(float(semi_major_axis), float(total_mass), float(gravitational_constant))
+    2 * oftype(a, pi) * sqrt(a^3 / (G * mass))
 end
 
 """Return the semimajor axis implied by period and total mass."""
@@ -423,7 +436,8 @@ function kepler_semimajor_axis(period, total_mass; gravitational_constant=1.0)
     period > 0 || throw(ArgumentError("period must be positive"))
     total_mass > 0 || throw(ArgumentError("total_mass must be positive"))
     gravitational_constant > 0 || throw(ArgumentError("gravitational_constant must be positive"))
-    (gravitational_constant * total_mass * (period / (2pi))^2)^(1 / 3)
+    p, mass, G = promote(float(period), float(total_mass), float(gravitational_constant))
+    cbrt(G * mass * (p / (2 * oftype(p, pi)))^2)
 end
 
 """Return the total mass implied by a Keplerian period and semimajor axis."""
@@ -431,7 +445,8 @@ function kepler_total_mass(period, semi_major_axis; gravitational_constant=1.0)
     period > 0 || throw(ArgumentError("period must be positive"))
     semi_major_axis > 0 || throw(ArgumentError("semi_major_axis must be positive"))
     gravitational_constant > 0 || throw(ArgumentError("gravitational_constant must be positive"))
-    4pi^2 * semi_major_axis^3 / (gravitational_constant * period^2)
+    p, a, G = promote(float(period), float(semi_major_axis), float(gravitational_constant))
+    4 * oftype(p, pi)^2 * a^3 / (G * p^2)
 end
 
 """
@@ -704,6 +719,8 @@ from the body toward `companion_motion`, its local z axis follows the
 instantaneous orbital angular momentum, and y completes a right-handed frame.
 The two motions must therefore have nonzero separation and nonzero transverse
 relative velocity at every evaluated time.
+Computing the angular velocity also differentiates the relative velocity
+with respect to time. Custom motions must support ForwardDiff for that operation.
 """
 struct CompanionLockedMotion{B<:AbstractMotion,C<:AbstractMotion} <: AbstractMotion
     body_motion::B
@@ -723,7 +740,15 @@ motion_state(motion::CompanionLockedMotion, t) =
 
 function motion_angular_velocity(motion::CompanionLockedMotion, t)
     locked = _companion_locked_state(motion, t)
-    locked.angular_momentum / locked.separation_squared
+    # h/r² turns the x axis toward the companion. Since the z axis follows
+    # h = r × v, a changing plane adds spin r (h ⋅ a) / |h|². Differentiate
+    # only the relative velocity projected onto the current, fixed h.
+    h = locked.angular_momentum
+    normal_acceleration = ForwardDiff.derivative(float(t)) do time
+        v = motion_velocity(motion.companion_motion, time) - motion_velocity(motion.body_motion, time)
+        scene_dot(h, v)
+    end
+    h / locked.separation_squared + (normal_acceleration / scene_dot(h, h)) * locked.relative_position
 end
 
 function _companion_locked_state(motion::CompanionLockedMotion, t)
@@ -758,6 +783,7 @@ function _companion_locked_state(motion::CompanionLockedMotion, t)
     )
     (
         body_position=body_pose_value.position,
+        relative_position=relative_position,
         orientation=orientation,
         angular_momentum=angular_momentum,
         separation_squared=separation_squared,

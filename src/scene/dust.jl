@@ -49,9 +49,8 @@ function _dust_screen(f,physics,x,y,t,layers,scale,s)
 end
 
 function _dust_column(f,physics,o,d,t,smin,rule,layers=nothing,scale=1)
-    iszero(d.z) && return zero(o.x)
-    s = -o.z/d.z
-    s > smin || return zero(o.x)
+    s = _screen_distance(o, d, smin)
+    s === nothing && return zero(o.x)
     _dust_screen(f,physics,o.x+s*d.x,o.y+s*d.y,t,layers,scale,s)
 end
 
@@ -84,7 +83,22 @@ function _ray_power(stars,s)
     end)
 end
 
-function _thermal_crossings!(cuts, stars, limit, a, b, depth)
+# Make hard survival decisions in kelvin, just as dust_survival_fraction does.
+# Converting the threshold back to power can move an entire distance-floor
+# plateau to the wrong side of equality.
+_below_threshold(heat::Tuple, power, T) =
+    sqrt(sqrt(_scene_primal_value(power))) < _scene_primal_value(T)
+
+function _below_threshold(heat::_SpectralHeat, power, T)
+    # Conservative power bounds can fall outside the tabulated temperature range.
+    p = log(_scene_primal_value(power))
+    grid = heat.cooling.logpower
+    p < _scene_primal_value(first(grid)) && return true
+    p > _scene_primal_value(last(grid)) && return false
+    _scene_primal_value(_spectral_temperature(heat.cooling,power)) < _scene_primal_value(T)
+end
+
+function _thermal_crossings!(cuts, stars, cool, limit, a, b, depth)
     lower = upper = slope_min = slope_max = zero(limit)
     for h in stars
         lo, hi = a-h.center, b-h.center
@@ -100,46 +114,48 @@ function _thermal_crossings!(cuts, stars, limit, a, b, depth)
         slope_min += h.power * (nearest <= h.floor2 ? min(left,0) : left)
         slope_max += h.power * (nearest <= h.floor2 ? max(right,0) : right)
     end
-    (lower >= limit || upper < limit) && return
+    (!cool(lower) || cool(upper)) && return
     mid = (a+b)/2
     if slope_min < 0 < slope_max && depth > 0 && a < mid < b
-        _thermal_crossings!(cuts,stars,limit,a,mid,depth-1)
-        _thermal_crossings!(cuts,stars,limit,mid,b,depth-1)
+        _thermal_crossings!(cuts,stars,cool,limit,a,mid,depth-1)
+        _thermal_crossings!(cuts,stars,cool,limit,mid,b,depth-1)
         return
     end
     # A monotone interval has at most one transition. Interpolating the
     # final bracket retains derivatives of a moving, non-tangent crossing.
-    fa, fb = _ray_power(stars,a)-limit, _ray_power(stars,b)-limit
-    (fa < 0) == (fb < 0) && return
+    pa, pb = _ray_power(stars,a), _ray_power(stars,b)
+    left_cool = cool(pa)
+    left_cool == cool(pb) && return
     for _ in 1:36
         mid = (a+b)/2
         a < mid < b || break
-        fm = _ray_power(stars,mid)-limit
-        if (fa < 0) == (fm < 0)
-            a, fa = mid, fm
+        pm = _ray_power(stars,mid)
+        if left_cool == cool(pm)
+            a, pa = mid, pm
         else
-            b, fb = mid, fm
+            b, pb = mid, pm
         end
     end
-    push!(cuts, a + (b-a)*(fa/(fa-fb)))
+    push!(cuts, a + (b-a)*clamp((limit-pa)/(pb-pa),0,1))
     nothing
 end
 
-function _cool_segments(integrate::F, f, heat, limit, span, o, d, t) where {F}
+function _cool_segments(integrate::F, f, heat, T, limit, span, o, d, t) where {F}
     bounds = _box_span(f,volume_half_extents(f,t),o,d,span)
     bounds === nothing && return zero(o.x)
     a,b = bounds
-    stars = map(heat) do h
+    stars = map(_heat_sources(heat)) do h
         delta = o-h.position
         perp = scene_cross(delta,d)
         (; center=-scene_dot(delta,d), perp2=scene_dot(perp,perp), h.power, h.floor2)
     end
     total = zero(a+b+_ray_power(stars,a)+limit)
     cuts = typeof(total)[]
-    _thermal_crossings!(cuts,stars,limit,a,b,36)
+    cool(power) = _below_threshold(heat,power,T)
+    _thermal_crossings!(cuts,stars,cool,limit,a,b,36)
     push!(cuts,b)
     for edge in cuts
-        if edge > a && _ray_power(stars,(a+edge)/2) < limit
+        if edge > a && cool(_ray_power(stars,(a+edge)/2))
             total += integrate((a,edge))
         end
         a = edge
@@ -165,19 +181,11 @@ function _dust_segment(f,physics,o,d,t,span,rule,layers,scale)
     hard || return integrate(span)
     stars = _heat_sources(heat)
     limit = _cooling_power(heat,law.temperature)
-    length(stars) > 1 && return _cool_segments(integrate,f,stars,limit,span,o,d,t)
+    length(stars) > 1 && return _cool_segments(integrate,f,heat,law.temperature,limit,span,o,d,t)
     # A single off-axis star admits an analytic spherical exclusion.
     h = only(stars)
-    if heat isa Tuple
-        # Compare in kelvin at the distance floor, including exact equality
-        # with the temperature returned by equilibrium_temperature.
-        sqrt(sqrt(h.power/h.floor2)) < law.temperature && return integrate(span)
-        radius = sqrt(h.power)/law.temperature^2
-    else
-        # The log cooling curve and its inverse agree up to roundoff.
-        h.power/h.floor2 < limit*(1-16eps(Float64)) && return integrate(span)
-        radius = sqrt(h.power/limit)
-    end
+    _below_threshold(heat,h.power/h.floor2,law.temperature) && return integrate(span)
+    radius = heat isa Tuple ? sqrt(h.power)/law.temperature^2 : sqrt(h.power/limit)
     hole = _ball(o-h.position,d,radius)
     _excluding(integrate,span,hole,zero(o.x))
 end
@@ -210,16 +218,63 @@ end
     _dust_column(f,physics,o,d,t,smin,rule)
 end
 
-"""Temperature [K], gravity mask and dust survival at local (x,y,z) in a scene medium."""
+# Combine projected columns with the same weights and per-field radii as
+# _dust_column. Volume densities have different units and share a radial mask.
+function _gravity_columns(f,g,x,y,z,t)
+    column = projected_column_density(f,x,y,t)
+    allowed = _gravity_inside(f,g,x,y,z)
+    (column, allowed ? column : zero(column), false)
+end
+
+_gravity_columns(f::AbstractVolumeDensity,g,x,y,z,t) =
+    (0, 0, !iszero(volume_density(f,x,y,z,t)))
+
+function _gravity_columns(f::CompositeDensity,g,x,y,z,t)
+    total = kept = 0
+    volume = false
+    for (field,weight) in zip(f.fields,f.weights)
+        iszero(weight) && continue
+        raw, allowed, present = _gravity_columns(field,g,x,y,z,t)
+        total += weight*raw
+        kept += weight*allowed
+        volume |= present
+    end
+    (total, kept, volume)
+end
+
+"""
+Temperature [K], gravity mask and dust survival at local (x,y,z) in a scene medium.
+For composite screens, `retained` is the fraction of the weighted column left.
+When co-located screen and volume material have different retained fractions,
+`retained` is `missing` and the two fractions are reported separately.
+"""
 function dust_conditions(scene::PhysicalScene, id, point, t=0.; state=scene_state(scene,t))
     medium = scene_medium(scene,id)
     i = findfirst(m -> m.id === medium.id, scene.media)
     physics = state.medium_physics[i]
     x,y,z = Tuple(point)
-    inside = physics === nothing || _gravity_inside(medium.field,physics.gravity,x,y,z)
     T = physics === nothing || physics.heat === nothing ? medium_temperature(medium,t,state) :
         _local_temperature(physics.heat,x,y,z)
     survival = dust_survival_fraction(T,medium.sublimation)
+    g = physics === nothing ? nothing : physics.gravity
+    # Away from the plane of a mixed field only the volume mask applies.
+    if medium.field isa CompositeDensity && g !== nothing && (iszero(z) || !_has_volume(medium.field))
+        raw, kept, volume = _gravity_columns(medium.field,g,x,y,z,t)
+        if !iszero(raw)
+            screen_retained = survival * (kept/raw)
+            if volume
+                volume_allowed = _gravity_inside(medium.field,g,x,y,z)
+                volume_retained = volume_allowed ? survival : zero(survival)
+                retained = screen_retained == volume_retained ? screen_retained : missing
+                return (; temperature=T, gravity_allowed=volume_allowed || !iszero(kept),
+                        survival, retained, screen_retained, volume_retained)
+            end
+            return (; temperature=T, gravity_allowed=!iszero(kept), survival, retained=screen_retained)
+        elseif !volume
+            return (; temperature=T, gravity_allowed=false, survival, retained=zero(survival))
+        end
+    end
+    inside = _gravity_inside(medium.field,g,x,y,z)
     (; temperature=T, gravity_allowed=inside, survival, retained=inside ? survival : zero(survival))
 end
 

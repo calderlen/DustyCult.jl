@@ -62,7 +62,8 @@ function _sample_model(
     rng=Random.default_rng(),
     kwargs...,
 )
-    algorithm = sampler === nothing ? Turing.NUTS(target_accept; adtype, max_depth) : sampler
+    # Turing controls adaptation separately from the number of discarded draws.
+    algorithm = sampler === nothing ? Turing.NUTS(n_adapt, target_accept; adtype, max_depth) : sampler
     chain = Turing.sample(rng, model, algorithm, parallel, n_samples, n_chains;
         num_warmup=n_adapt, discard_initial=n_adapt, progress, kwargs...)
     configuration = (;
@@ -103,10 +104,22 @@ function _scene_point_loglikelihood(kind, modeled, observed, error, lower, upper
     end
 end
 
-"""Stable log probability for an interval under a continuous distribution."""
-function _scene_interval_logprobability(distribution, lower, upper, location)
+"""Stable log probability for an interval under a normal distribution."""
+function _scene_interval_logprobability(distribution::Normal, lower, upper, location)
     lower <= upper || throw(ArgumentError("interval-censoring lower bound exceeds upper bound"))
     lower == upper && return -Inf
+
+    # Narrow intervals can have identical rounded CDFs, even in log space.
+    # Integrate the normal density about the midpoint through second order.
+    width = upper - lower
+    w = width / std(distribution)
+    if w < 1e-3
+        mid = lower + width / 2
+        z = (mid - location) / std(distribution)
+        if abs(z * w) < 1e-3
+            return log(width) + logpdf(distribution, mid) + log1p(((z*w)^2 - w^2) / 24)
+        end
+    end
 
     # Subtract the smaller same-tail probabilities.  Using CDF values for an
     # interval far above the location subtracts two numbers rounded to one;
@@ -126,5 +139,6 @@ end
 
 function _scene_logdiffexp(log_x, log_y)
     log_x > log_y || return -Inf
-    log_x + log1p(-exp(log_y - log_x))
+    delta = log_y - log_x
+    log_x + (delta < -log(2) ? log1p(-exp(delta)) : log(-expm1(delta)))
 end

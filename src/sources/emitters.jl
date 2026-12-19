@@ -48,6 +48,9 @@ struct StellarPhotosphere{P<:StarParams,S<:AbstractSourceSpectrum,V<:AbstractVar
     ) where {P<:StarParams,S<:AbstractSourceSpectrum,V<:AbstractVariability}
         gravity_darkening = star.gravity_darkening
         if gravity_darkening !== nothing && spectrum isa BlackbodySourceSpectrum
+            spectrum.wavelength_unit_m ≈ gravity_darkening.wavelength_unit_m || throw(ArgumentError(
+                "stellar spectrum and gravity darkening must use the same wavelength unit",
+            ))
             scale = max(
                 abs(spectrum.temperature),
                 abs(gravity_darkening.polar_temperature),

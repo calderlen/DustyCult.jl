@@ -62,20 +62,20 @@ function _render_settings(series::EventSceneSeries)
     (; events, outside_scene=_render_settings(series.outside_scene))
 end
 
-function _posterior_prediction(sampled, row, spec, observations, photometry)
-    scene = _posterior_scene(spec, collect(sampled[row, :]), observations)
+function _posterior_prediction(sampled, row, spec, observations, photometry; scene_data=observations)
+    scene = _posterior_scene(spec, collect(sampled[row, :]), scene_data)
     scene, collect(_predict_scene(spec, scene, observations, photometry))
 end
 
 function _predictive_draws(sampled, spec, observations, n_draws, rng,
-    photometry=_prepare_prediction(observations, spec))
+    photometry=_prepare_prediction(observations, spec); scene_data=observations)
     count = min(Int(n_draws), nrow(sampled))
     count > 0 || throw(ArgumentError("at least one posterior draw is required"))
     rows = randperm(rng, nrow(sampled))[1:count]
     fluxes = nothing
     settings = Vector{Any}(undef, count)
     for (i, row) in enumerate(rows)
-        scene, modeled = _posterior_prediction(sampled, row, spec, observations, photometry)
+        scene, modeled = _posterior_prediction(sampled, row, spec, observations, photometry; scene_data)
         if i == 1
             fluxes = Matrix{Float64}(undef, count, length(modeled))
         elseif length(modeled) != size(fluxes, 2)

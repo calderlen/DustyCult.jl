@@ -65,7 +65,7 @@ _prepare_prediction(data, spec::_ShadowFitSpec) = nothing
 _scene_model(data, spec::_ShadowFitSpec, inputs) = _shadow_model(spec, inputs.likelihood)
 _render_settings(design::ShadowDesign) = design.settings
 
-function _posterior_prediction(sampled, row, spec::_ShadowFitSpec, data, photometry)
+function _posterior_prediction(sampled, row, spec::_ShadowFitSpec, data, photometry; scene_data=data)
     columns = _shadow_columns(spec, collect(sampled[row, :]))
     spec.design, _predict_shadow(spec.design, columns)
 end

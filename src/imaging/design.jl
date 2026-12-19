@@ -192,7 +192,7 @@ function _predict_shadow(design, columns)
     end
     for (i, offset) in enumerate(design.magnitude_offset)
         offset === nothing && continue
-        model[i] = offset - 2.5 * log10(_scene_magnitude_positive_flux(model[i]))
+        model[i] = offset - 2.5 * _scene_log10_flux(model[i])
     end
     model
 end

@@ -198,9 +198,10 @@ function henyey_greenstein_phase(cos_scattering_angle, asymmetry)
     -1 <= cos_scattering_angle <= 1 ||
         throw(ArgumentError("cosine of the scattering angle must lie in [-1, 1]"))
     _material_require_asymmetry(asymmetry)
-    numerator = one(asymmetry) - asymmetry^2
-    denominator = (one(asymmetry) + asymmetry^2 - 2 * asymmetry * cos_scattering_angle)^(3 / 2)
-    numerator / (4 * pi * denominator)
+    g, mu = asymmetry, cos_scattering_angle
+    # Both terms are nonnegative, even close to either scattering peak.
+    base = g >= 0 ? (1 - g)^2 + 2g * (1 - mu) : (1 + g)^2 - 2g * (1 + mu)
+    (1 - g) * (1 + g) / (4 * pi * base * sqrt(base))
 end
 
 phase_function(material::AbstractMaterial, cos_scattering_angle, wavelength) =

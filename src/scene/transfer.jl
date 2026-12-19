@@ -32,8 +32,10 @@ end
     scattered = zero(depth)
     for i in eachindex(columns)
         tau = columns[i]*optics[i].extinction
+        # A pure absorber still attenuates light scattered by earlier media.
+        iszero(scattered) || (scattered *= exp(-tau))
         if !iszero(optics[i].scatter) && !iszero(tau)
-            scattered = scattered*exp(-tau) + exp(-depth)*(-expm1(-tau))*optics[i].scatter
+            scattered += exp(-depth)*(-expm1(-tau))*optics[i].scatter
         end
         depth += tau
     end

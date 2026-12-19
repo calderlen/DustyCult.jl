@@ -25,13 +25,24 @@ struct PixelatedDensity{M<:AbstractMatrix,T<:Real} <: AbstractDensityField
     end
 end
 
+# Verify the estimated zero-based cell against its edges. Centered edges
+# preserve an exact zero and distinguish adjacent floats on either side.
+@inline function _pixel_cell(x, extent, n)
+    n == 1 && return 0
+    i = min(n - 1, floor(Int, (x / extent + 1) * (n / 2)))
+    i > 0 && x < extent * (2i - n) / n && return i - 1
+    i < n - 1 && x >= extent * (2i + 2 - n) / n && return i + 1
+    i
+end
+
 # The same indexing is used for rendering, matrix columns and posterior maps.
 @inline function _shadow_pixel(field::PixelatedDensity, x, y)
-    X, Y = field.x_extent, field.y_extent
-    -X <= x < X && -Y <= y < Y || return 0
+    X, Y = _scene_primal_value(field.x_extent), _scene_primal_value(field.y_extent)
+    u, v = _scene_primal_value(x), _scene_primal_value(y)
+    -X <= u < X && -Y <= v < Y || return 0
     ny, nx = size(field.columns)
-    ix = min(nx - 1, floor(Int, _scene_primal_value((x + X) * nx / (2X))))
-    iy = min(ny - 1, floor(Int, _scene_primal_value((y + Y) * ny / (2Y))))
+    ix = _pixel_cell(u, X, nx)
+    iy = _pixel_cell(v, Y, ny)
     1 + iy + ny * ix
 end
 

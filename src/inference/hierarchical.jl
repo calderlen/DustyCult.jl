@@ -89,8 +89,8 @@ function HierarchicalEventSeriesSpec(
     isempty(repeated) && throw(ArgumentError(
         "a hierarchical event series requires at least one conditional event parameter",
     ))
-    _require_unique_scene_parameter_names(shared)
-    _require_unique_scene_parameter_names(repeated)
+    _require_unique_scene_parameter_names(shared; reserved=(:draw_index,))
+    _require_unique_scene_parameter_names(repeated; reserved=(:draw_index, :candidate_id, :event_id))
 
     HierarchicalEventSeriesSpec{typeof(build_scene),typeof(predictor)}(
         string(name),

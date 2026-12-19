@@ -262,10 +262,15 @@ end
 
 # Projected screens already specify line-of-sight columns. No inclination
 # multiplier applies to their two-dimensional density.
-@inline function _screen_coordinates(o, d, smin)
-    iszero(d.z) && return nothing
+@inline function _screen_distance(o, d, smin)
+    _parallel(d.z) && return nothing
     s = -o.z/d.z
-    s > smin || return nothing
+    s > smin ? s : nothing
+end
+
+@inline function _screen_coordinates(o, d, smin)
+    s = _screen_distance(o, d, smin)
+    s === nothing && return nothing
     (o.x+s*d.x, o.y+s*d.y)
 end
 

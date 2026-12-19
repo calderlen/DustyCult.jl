@@ -499,7 +499,11 @@ slab normalization.
 
 Inspect the result with `D.dust_conditions(scene,:disk,(x,y,z),t)` in
 **medium-local coordinates**. Its `retained` field is a multiplier on the
-input density. `D.scene_column_density(scene,:disk,(x,y,z),t)` integrates
+input density. For composite screens it gives the surviving fraction of the
+weighted column. When screen and volume material share a point but have
+different gravity masks, `retained` is `missing` if the fractions differ.
+Use `screen_retained` and `volume_retained` at those points.
+`D.scene_column_density(scene,:disk,(x,y,z),t)` integrates
 the surviving column from a **world-space** point toward the observer.
 The standalone field and `medium_*` helpers continue to describe the
 input profile and prescribed properties outside a scene.
@@ -597,7 +601,9 @@ Use `DustyCult.Sphere` for a circular stellar or planetary silhouette,
 `DustyCult.OblateSpheroid` for a rotationally flattened body, and
 `DustyCult.RocheEllipsoid` for a triaxial approximation.
 `DustyCult.CompanionLockedMotion` keeps a Roche-distorted body's long axis
-pointed toward its companion. The `body_edge_softness` parameter in
+pointed toward its companion. Its angular velocity follows changes in the
+orbital plane, so custom velocity functions must support time derivatives
+with ForwardDiff. The `body_edge_softness` parameter in
 `DustyCult.RenderSettings` controls differentiable anti-aliasing of compact
 edges. Set it to zero for an exact hard raster boundary.
 
@@ -693,7 +699,9 @@ For a gravity-darkened `DustyCult.StellarPhotosphere` on a matching
 `DustyCult.OblateSpheroid`, `gravity.inclination` and `gravity.position_angle`
 orient both the emitting surface and the opaque projected silhouette. This
 keeps the luminous and occulting limbs aligned. The body motion supplies the
-centroid.
+centroid. Spot contrast uses the stellar blackbody's `wavelength_unit_m`
+or the unit from gravity darkening when it supplies the temperature.
+If both are present, their wavelength units must agree.
 
 `DustyCult.StellarPhotosphere` accepts `DustyCult.SpotMap`,
 `DustyCult.PulsationMode`, `DustyCult.PulsationModes`, or
@@ -1021,7 +1029,11 @@ in your analysis script and call `DustyCult.slice_event_window` followed by
 
 `DustyCult.leave_one_event_out_refits` trains on all measurements outside
 each held-out window, including any baseline rows. Its builder receives
-`(held_out_window, training_data)`. The returned `scores` table reports
+`(held_out_window, training_data)`. For each posterior draw, a two-argument
+scene builder also receives the training data. Custom predictors receive the
+held-out rows and should use only prediction inputs such as time, band and
+exposure. Leave measured fluxes and magnitudes to the scoring step.
+The returned `scores` table reports
 the joint predictive log density of each dip and the sum and mean of the
 pointwise log densities. Each `held_out_loglikelihoods` matrix is keyed by
 the same `(candidate_id, event_id)` as the training fit.
@@ -1030,6 +1042,9 @@ the same `(candidate_id, event_id)` as the training fit.
 hyperparameters and event parameters keyed by `(candidate_id, event_id)`.
 `DustyCult.HierarchicalEventSeriesSpec` takes the complete
 `DustyCult.EventWindowSet` so the joint fit retains the exact windows used.
+Both shared and event parameters reserve `draw_index` for posterior metadata.
+Event parameters also reserve `candidate_id` and `event_id`. These restrictions
+apply to sampled and physical names.
 Each window provides its boundary flags, recovery status, and gap intervals
 to your function. Every row in the selected window enters the built-in likelihood.
 DustyCult never invents unobserved recovery measurements.
@@ -1042,7 +1057,9 @@ usable for compact bodies, dust fields, extended emitters, intrinsic
 variability, and joint scenes. It supports normal measurements plus upper,
 lower, and interval censoring.
 
-ForwardDiff NUTS is the default. Midpoint source quadrature, softened compact
+ForwardDiff NUTS is the default. For this sampler, `n_adapt` sets the adaptation
+length and the number of initial draws discarded per chain. Custom samplers
+control their own adaptation. Midpoint source quadrature, softened compact
 body edges, and softly feathered spot defaults keep the standard paths
 differentiable. Exact body edges (`body_edge_softness=0`), exact spot edges
 (`edge_width=0`), or other hard support changes require an explicit

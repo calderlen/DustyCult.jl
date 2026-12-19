@@ -73,6 +73,8 @@ end
 Refit on every observation outside each held-out window for a single target.
 
 `spec_builder(held_out_window, training_data)` receives the training rows only.
+The scene builder also uses training data for each posterior draw. The predictor
+receives the held-out rows to evaluate their times, bands and exposures.
 The joint score marginalizes the whole event over posterior draws. Pointwise
 scores marginalize each measurement separately. Held-out predictions use
 freshly selected training draws even when `n_predictive_draws=nothing`.
@@ -110,7 +112,7 @@ function leave_one_event_out_refits(
         likelihood = _prepare_likelihood(held_out)
         fit = _fit_event(window, training, spec_builder, fit_kwargs)
         draws = _predictive_draws(fit.sampled_samples, fit.spec, held_out,
-            n_held_out_predictive_draws, held_out_predictive_rng)
+            n_held_out_predictive_draws, held_out_predictive_rng; scene_data=training)
         log_likelihood = _loglikelihood_draws(likelihood, draws.fluxes)
         pointwise = _scene_logmeanexp.(eachcol(log_likelihood))
         joint_by_draw = vec(sum(log_likelihood; dims=2))
