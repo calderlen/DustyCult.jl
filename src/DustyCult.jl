@@ -41,5 +41,7 @@ include("inference/model.jl")
 include("inference/posterior.jl")
 include("inference/comparison.jl")
 include("inference/windows.jl")
+include("inference/hierarchical.jl")
+include("inference/batch.jl")
 
 end

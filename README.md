@@ -2,18 +2,20 @@
 
 DustyCult is a personal Julia research package for modeling occultations and
 intrinsic variability in multi-band light curves. It takes prepared photometry
-and supports forward modeling.
+and supports forward modeling, Bayesian inference, and model comparison.
 
-Open [the interactive dust models](examples/dust_models.html) in a browser
-to explore 2D screens or rotate 3D volumes and compare their projected
-columns and light curves. The example runs offline in JavaScript without
-Julia. The 3D stellar scan assumes foreground dust, direct light and `κ = 1`.
+Open [the interactive examples](examples/dust_models.html) in a browser to
+explore 2D screens, rotate 3D volumes, or follow dust heating through a binary
+orbit. All three examples run offline in JavaScript without Julia.
+The 3D stellar scan assumes foreground dust, direct light and `κ = 1`.
 
 Load the package with `import DustyCult`. It exports no names, so use the
 `DustyCult.` prefix for functions and types throughout your analysis.
 
 Use a target-specific analysis script to read survey files, apply quality
-cuts, and save results.
+cuts, and save results. For a fit, create a `DustyCult.SceneFitSpec` with a
+model name, parameter priors, and a function that builds a
+`DustyCult.PhysicalScene`.
 
 Run the numerical regression checks with `julia --project=. test/runtests.jl`.
 
@@ -294,6 +296,8 @@ the projected volume. The renderer treats each volume as centered at its
 midplane when ordering its emission with other bodies and media. Within
 the volume it supports both isothermal slabs and local grain temperatures.
 
+Run `julia --project=. examples/volume_eclipse.jl` for a synthetic two-band
+circumsecondary eclipse. Append `--fit` for a short sampling check.
 `julia --project=. benchmark/renderer.jl` compares integrated passbands with
 independent wavelength calls and checks their flux and gradient agreement.
 
@@ -326,7 +330,7 @@ dust = material((f=0.7,a_min=0.005,a_max=0.25,q=3.5))
 disk = D.SceneMedium(:disk,D.FiniteDiskDensity(radius=2.,column=1e-4),dust)
 ```
 
-Keep
+For a fit, call `material(p)` inside your `SceneFitSpec` builder. Keep
 `0 ≤ f ≤ 1` and `first(radii) ≤ a_min < a_max ≤ last(radii)`. For instance,
 use bounded transforms with disjoint ranges for the two radii. The default
 number distribution is `dn/da ∝ a^(-3.5)` over 0.005–0.25 μm. To use a
@@ -377,6 +381,10 @@ supplied to `FlaredDisk3D` describes the distribution before any dust is lost.
 | `gravity` | Check or clip the material against radial limits about the medium's origin. |
 | `equilibrium` | Calculate local grain temperature from the current positions of one or more illuminating bodies. Heating alone leaves direct transmission unchanged. |
 | `sublimation` | Multiply the local column or density by a survival fraction before computing extinction, scattering and thermal emission. Requires a temperature from `equilibrium` or `temperature`. |
+
+Run [the two-geometry example](examples/dust_physics.jl) with
+`julia --project=. examples/dust_physics.jl`. It compares the same eclipse
+with each effect switched on. Add `--fit` for a short synthetic sampling check.
 
 ```julia
 import DustyCult as D
@@ -435,11 +443,16 @@ Rebuild the constraint inside the scene builder when fitting orbital parameters.
 | `:none` | Leave it unchanged. The report remains available. |
 | `:warn` | Warn at medium construction and leave the proposed density intact. |
 | `:truncate` (default when enabled) | Keep only material inside the limits. A ray with no surviving dust has zero dust optical depth. |
-| `:reject` | Raise `DomainError` on direct rendering. |
+| `:reject` | Raise `DomainError` on direct rendering. Give the proposal zero likelihood during fitting or prior Monte Carlo. |
 
 Warning and rejection compare nominal edges, including gaps at the center
 of ringed disks. Specify `extent=(inner,outer)` for unbounded or custom
 fields without known edges, or to override a conservative bounding box.
+Rejection counts out-of-bounds draws as zero in the original prior average.
+For NUTS, a hard cutoff may cause divergences. A smoother parameterization
+uses `SceneParameterSpec(...; transform=:bounded, lower=0., upper=1.)`
+for a fraction and sets `radius = p.fraction * gravity.outer_radius`.
+Choose its prior explicitly because this changes the distribution on radius.
 
 ### Heating and sublimation
 
@@ -827,3 +840,181 @@ All windows in a `DustyCult.EventWindowSet` must have the same candidate ID
 and distinct event IDs. Windows cannot overlap or share a boundary. You can
 supply boundary flags, recovery status, a vector of `(start, stop)` pairs as
 `gap_intervals`, and a `metadata` dictionary.
+
+Define a function in your analysis script for each model you want to fit.
+Each function accepts `(window, event_data)` and returns a
+`DustyCult.SceneFitSpec` with the scene constructor and priors for that target.
+
+```julia
+import Random
+
+result = DustyCult.fit_event_windows(
+    dataset,
+    windows,
+    make_gaussian_fit_spec;
+    n_samples=1000,
+    n_adapt=1000,
+    n_chains=4,
+    rng=Random.MersenneTwister(42),
+)
+fit = result.fits[("star1", "dip1")]
+```
+
+To fit several models on every dip, pass a dictionary of builder functions to
+`DustyCult.fit_event_model_grid`. The grid visits windows in time order.
+For each window, it selects the data once and fits each model in alphabetical
+order by label. Set `compare=true` to compute WAIC and PSIS-LOO for each dip.
+
+```julia
+builders = Dict(
+    "gaussian" => make_gaussian_fit_spec,
+    "curtain" => make_curtain_fit_spec,
+)
+grid_result = DustyCult.fit_event_model_grid(dataset, windows, builders; compare=true)
+curtain_fit = grid_result.fits[("star1", "dip1")]["curtain"]
+comparison = grid_result.comparisons[("star1", "dip1")]
+```
+
+Both functions retain the original windows in `result.windows`. When fitting
+one model, use `result.fits` directly. The grid leaves `comparisons` empty
+unless you request comparisons and supply at least two models. Pass `context_selector` to
+either function to include extra rows, such as a quiescent baseline.
+
+Batch fits stop at the first error, including an empty selection. Choose
+which dips to fit when constructing the `DustyCult.EventWindowSet`. To save
+each fit as it finishes or restart a long run, loop over the desired windows
+in your analysis script and call `DustyCult.slice_event_window` followed by
+`DustyCult.fit_scene`.
+
+`DustyCult.leave_one_event_out_refits` trains on all measurements outside
+each held-out window, including any baseline rows. Its builder receives
+`(held_out_window, training_data)`. The returned `scores` table reports
+the joint predictive log density of each dip and the sum and mean of the
+pointwise log densities. Each `held_out_loglikelihoods` matrix is keyed by
+the same `(candidate_id, event_id)` as the training fit.
+
+`DustyCult.fit_event_series` implements conditional partial pooling with shared
+hyperparameters and event parameters keyed by `(candidate_id, event_id)`.
+`DustyCult.HierarchicalEventSeriesSpec` takes the complete
+`DustyCult.EventWindowSet` so the joint fit retains the exact windows used.
+Each window provides its boundary flags, recovery status, and gap intervals
+to your function. Every row in the selected window enters the built-in likelihood.
+DustyCult never invents unobserved recovery measurements.
+
+## Inference and comparison
+
+`DustyCult.SceneFitSpec` maps sampled values into a complete
+`DustyCult.PhysicalScene`. This makes the same Turing/NUTS likelihood
+usable for compact bodies, dust fields, extended emitters, intrinsic
+variability, and joint scenes. It supports normal measurements plus upper,
+lower, and interval censoring.
+
+ForwardDiff NUTS is the default. Midpoint source quadrature, softened compact
+body edges, and softly feathered spot defaults keep the standard paths
+differentiable. Exact body edges (`body_edge_softness=0`), exact spot edges
+(`edge_width=0`), or other hard support changes require an explicit
+non-gradient sampler. In particular, sampled stream/ejecta/debris launch times
+cross hard temporal onsets at observation epochs; constrain those priors away
+from an epoch, soften the physical onset in a custom field, or use a
+non-gradient sampler.
+
+### Fitting an epoch relative to a reference date
+
+Use `transform=:affine` to sample near zero while keeping the scene on
+the same time axis as the photometry. This example gives the eclipse
+midpoint a Gaussian prior centered on JD 2,460,000 with a standard
+deviation of five days.
+
+```julia
+import DustyCult
+using Distributions: Normal
+
+epoch = DustyCult.SceneParameterSpec(
+    :z_t0, :t0, Normal(); transform=:affine, offset=2_460_000.0, scale=5.0,
+)
+```
+
+Include `epoch` in the parameter list for `SceneFitSpec`. DustyCult samples
+`z_t0` from a standard normal prior and computes `t0 = 2_460_000 + 5 * z_t0`.
+The scene builder receives the Julian date as `p.t0`, which you can use in
+`DustyCult.LinearMotion(reference_time=p.t0, ...)`.
+The fit stores the draws in `fit.sampled_samples.z_t0` and the dates in
+`fit.samples.t0`. Observation times, event windows and calibration epochs
+stay unchanged.
+
+In general, `physical = offset + scale * sampled`. The defaults are
+`offset=0.0` and `scale=1.0`. Both must be finite and the scale must be
+nonzero. For offsets sampled directly in days, use `Normal(0, 5)` and omit
+`scale`. A `HierarchicalEventParameterSpec` uses the same offset and scale
+for all events, with each conditional prior defined on the sampled value.
+
+### Diagnostics and model comparison
+
+`fit.diagnostics` gives one row per physical parameter. DustyCult uses
+MCMCDiagnosticTools.jl to compute rank-normalized R̂ (`rhat`), bulk and tail
+effective sample sizes (`ess_bulk`, `ess_tail`), and the Monte Carlo standard
+error of the posterior mean (`mcse`). R̂ is missing for a single chain or
+fewer than four draws per chain. ESS and MCSE are missing for fewer than ten
+draws per chain. `fit.chain_rows[draw, chain]` indexes the posterior tables.
+
+Model comparison uses every retained draw. A fit with four chains of 1,000
+draws uses all 4,000 even when `n_predictive_draws=200` or `nothing`. The
+comparison reuses any likelihoods saved for plotting and evaluates the remaining
+draws on demand. The full log likelihood array has dimensions
+`(draw, chain, observation)`.
+
+```julia
+fit.diagnostics
+scores = DustyCult.scene_information_criteria(fit)
+comparison = DustyCult.compare_scene_fits(grid_result.fits[("star1", "dip1")])
+```
+
+`compare_scene_fits` ranks by WAIC and reports a separate `loo_rank`.
+PosteriorStats.jl computes PSIS-LOO, including the estimated predictive
+log density (`elpd_loo`), its standard error (`elpd_loo_se`), and the
+effective parameter count (`p_loo`). Check `loo_reliable` before using
+the scores. A Pareto shape above 0.7 or an undefined diagnostic flags the fit.
+Use `DustyCult.scene_grouped_information_criteria(fit, event_ids)` to score
+whole events together. For repeated dips, prefer
+`DustyCult.leave_one_event_out_refits` when the approximation is unreliable.
+
+For marginal likelihoods, pass `DustyCult.compare_scene_evidence` a dictionary
+mapping string labels to `DustyCult.SceneFitSpec` values. For a single dip,
+use the same observations and builder functions as above.
+
+```julia
+event_data = DustyCult.slice_event_window(dataset, window)
+models = Dict(
+    "gaussian" => make_gaussian_fit_spec(window, event_data),
+    "curtain" => make_curtain_fit_spec(window, event_data),
+)
+evidence = DustyCult.compare_scene_evidence(
+    event_data, models; n_prior_draws=10_000, rng=Random.MersenneTwister(42),
+)
+evidence.comparison
+```
+
+Models draw from the random number generator in alphabetical order by label.
+`evidence.comparison` ranks the models by log evidence and reports Monte Carlo
+uncertainties, effective sample counts and fractions, and reliability flags.
+`evidence.estimates["gaussian"]` retains the individual log likelihoods.
+Low effective sample fractions make Bayes factors from prior sampling uncertain.
+
+The built-in noise model is conditionally independent Normal or censored
+Normal. Correlated visit noise, survey jitter, outlier mixtures, and Gaussian
+processes are not silently assumed. Model-grid comparisons are per event;
+grouped criteria and conditional hierarchical comparisons are available, but
+an exact population-level new-event cross-validation model is not built in.
+
+Fits stay in memory. Row `i` of `fit.predictive_fluxes` and
+`fit.pointwise_loglikelihood` comes from posterior row
+`fit.predictive_draw_indices[i]` in both `fit.samples` and `fit.sampled_samples`.
+Predictions cover the prepared rows in order. Likelihood column `j` corresponds
+to prepared observation `fit.valid_indices[j]`. Held-out refits provide the same mapping
+per event in `held_out_predictive_draw_indices` and `held_out_observation_ids`.
+
+`fit.render_settings` records the settings used for predictions. For a joint
+fit, look up `fit.render_settings.events[(candidate_id, event_id)]`. If settings
+vary by draw, the field holds one entry per predictive row. With
+`n_predictive_draws=nothing` there are no predictive rows or render settings.
+The fit retains its specification, observations, and sampling configuration.

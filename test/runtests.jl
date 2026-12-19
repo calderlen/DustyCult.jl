@@ -466,9 +466,23 @@ end
     @test DustyCult.scene_posterior_predictive_fluxes(chain, spec, obs) == [0. 1.75]
     @test obs.time == jd .+ [-1.25, 0.5]
 
+    windows = DustyCult.EventWindowSet([DustyCult.EventWindow("star", "dip", jd - 2, jd + 1)])
+    event = DustyCult.HierarchicalEventParameterSpec(:z, :lag, (s, key) -> Normal();
+        transform=:affine, offset=1., scale=-2.)
+    series = DustyCult.HierarchicalEventSeriesSpec("timing", windows, [epoch], [event],
+        (s, events) -> s.t0 + events[("star", "dip")].lag)
+    @test DustyCult.build_event_series_from_parameters(series, [-0.25], [0.75]) == jd - 1.75
+    draws = DataFrame("shared_raw_parameter[1]" => [-0.25], "event_raw_parameter[1]" => [0.75])
+    physical = DustyCult.hierarchical_event_samples_table(draws, series)
+    @test physical.shared.t0 == [jd - 1.25]
+    @test physical.events.lag == [-0.5]
+    @test DustyCult.hierarchical_event_samples_table(draws, series; scale=:sampled).events.z == [0.75]
+
     for options in ((; offset=Inf), (; offset=NaN), (; scale=0.), (; scale=-Inf), (; scale=NaN))
         @test_throws ArgumentError DustyCult.SceneParameterSpec(:x, :y, Normal();
             transform=:affine, options...)
+        @test_throws ArgumentError DustyCult.HierarchicalEventParameterSpec(:x, :y,
+            (s, key) -> Normal(); transform=:affine, options...)
     end
     @test_throws ArgumentError DustyCult.SceneParameterSpec(:x, :y, Normal(); offset=jd)
 end
@@ -509,6 +523,28 @@ end
     @test_throws ArgumentError DustyCult.EventWindowSet([window, other_target])
     windows = DustyCult.EventWindowSet([DustyCult.EventWindow("a", "2", 1.6, 2.5), window])
     @test DustyCult.event_membership(rows, windows) == [nothing, ("a", "1"), ("a", "1"), ("a", "2")]
+    shared = DustyCult.SceneParameterSpec(:x, :x, Normal())
+    local_params = [
+        DustyCult.HierarchicalEventParameterSpec(k, k, (s, key) -> Normal()) for k in (:y, :z)
+    ]
+    spec = DustyCult.HierarchicalEventSeriesSpec("pair", windows, [shared], local_params,
+        (p, e) -> [p.x, e[("a", "1")].y, e[("a", "1")].z, e[("a", "2")].y, e[("a", "2")].z];
+        predictor=(scene, obs) -> scene)
+    chain = DataFrame("shared_raw_parameter[1]" => [0.])
+    for i in 1:4
+        chain[!, "event_raw_parameter[$i]"] = [float(i)]
+    end
+    predictions = DustyCult.event_series_posterior_predictive_fluxes(chain, spec, nothing)
+    @test predictions == [0. 1. 2. 3. 4.]
+
+    series = DustyCult.ObservationSet([0., 1., 1., 2., 2.1], zeros(5), ones(5))
+    fit = DustyCult.fit_event_series(series, spec; n_samples=24, n_adapt=16, n_chains=2,
+        n_predictive_draws=nothing, progress=false, rng=MersenneTwister(7))
+    @test fit.diagnostics.parameter == names(fit.samples)
+    @test nrow(fit.diagnostics) == 5
+    ll = DustyCult.scene_pointwise_loglikelihoods(fit)
+    @test size(ll) == (24, 2, 5)
+    @test ll[:, :, 5] ≈ logpdf.(Normal(), fit.samples[!, 5][fit.chain_rows])
 end
 
 @testset "Chain diagnostics and PSIS-LOO" begin
@@ -600,6 +636,85 @@ end
     @test_throws ArgumentError DustyCult.compare_scene_evidence(obs, empty(models))
     @test_throws ArgumentError DustyCult.compare_scene_evidence(obs, Dict(" " => centered))
     @test_throws MethodError DustyCult.compare_scene_evidence(obs, [centered, shifted])
+end
+
+@testset "Batch fitting" begin
+    # Interleaved dips with a baseline observation outside both windows.
+    obs = DustyCult.ObservationSet([1.1, 0.1, 1., 0., 2.], [0.77, 0.71, 0.76, 0.70, 1.],
+        fill(0.08, 5))
+    first_dip = DustyCult.EventWindow("star", "a", 0., 0.2; left_censored=true)
+    second_dip = DustyCult.EventWindow("star", "b", 1., 1.2)
+    windows = DustyCult.EventWindowSet([second_dip, first_dip])
+    options = (; n_samples=9, n_adapt=5, n_chains=1, max_depth=4, progress=false)
+    level = DustyCult.SceneParameterSpec(:level, :level, Normal(0.8, 0.2))
+    spec = DustyCult.SceneFitSpec("level", [level], p -> p.level;
+        predictor=(value, data) -> fill(value, length(data)))
+    build(w, data) = spec
+
+    single = DustyCult.fit_event_windows(obs, windows, build; options..., rng=MersenneTwister(3))
+    @test single.windows[1].left_censored
+    @test single.fits[("star", "a")].observations.time == [0.1, 0.]
+    @test single.fits[("star", "b")].observations.time == [1.1, 1.]
+
+    order = Tuple{String,String}[]
+    builder(label) = (w, data) -> begin
+        push!(order, (w.event_id, label))
+        spec
+    end
+    builders = Dict("y" => builder("y"), "x" => builder("x"))
+    grid = DustyCult.fit_event_model_grid(obs, windows, builders; options..., compare=true,
+        n_samples=64, n_adapt=48, n_predictive_draws=3,
+        context_selector=obs.time .== 2., rng=MersenneTwister(4))
+    @test order == [("a", "x"), ("a", "y"), ("b", "x"), ("b", "y")]
+    unscored = DustyCult.fit_event_model_grid(obs, windows, builders; options...,
+        n_samples=64, n_adapt=48, n_predictive_draws=nothing,
+        context_selector=obs.time .== 2., rng=MersenneTwister(4))
+    @test isempty(unscored.comparisons)
+    for key in keys(single.fits)
+        fits = grid.fits[key]
+        @test fits["x"].observations === fits["y"].observations
+        @test fits["x"].observations.time == [single.fits[key].observations.time; 2.]
+        @test Set(grid.comparisons[key].model) == Set(keys(builders))
+        @test grid.comparisons[key].n_draws == [64, 64]
+        @test all(unscored.fits[key][label].samples == fits[label].samples for label in keys(builders))
+    end
+
+    # Reconstruct each held-out score directly from the indexed posterior samples.
+    loo = DustyCult.leave_one_event_out_refits(obs, windows, build; options...,
+        rng=MersenneTwister(5), n_predictive_draws=nothing,
+        n_held_out_predictive_draws=5, held_out_predictive_rng=MersenneTwister(6))
+    @test loo.scores.event_id == ["a", "b"]
+    for (score, ids) in zip(eachrow(loo.scores), ([2, 4], [1, 3]))
+        key = (score.candidate_id, score.event_id)
+        fit = loo.fits[key]
+        @test fit.observations.time == obs.time[setdiff(1:5, ids)]
+        @test isnothing(fit.predictive_fluxes)
+        @test loo.held_out_observation_ids[key] == ids
+        draws = loo.held_out_predictive_draw_indices[key]
+        @test length(unique(draws)) == 5
+        ll = logpdf.(Normal.(fit.samples.level[draws], obs.uncertainty[ids]'), obs.value[ids]')
+        @test loo.held_out_loglikelihoods[key] ≈ ll
+        @test score.joint_event_log_predictive_density ≈ log(mean(exp.(sum(ll; dims=2))))
+        pointwise = log.(mean(exp.(ll); dims=1))
+        @test score.summed_pointwise_elpd ≈ sum(pointwise)
+        @test score.mean_pointwise_elpd ≈ mean(pointwise)
+    end
+
+    # Propagate the original exception and stop before any subsequent model or dip.
+    fail(w, data) = error("builder failed")
+    empty!(order)
+    @test_throws ErrorException DustyCult.fit_event_windows(obs, windows, fail)
+    @test_throws ErrorException DustyCult.fit_event_model_grid(obs, windows,
+        Dict("a" => fail, "b" => builder("b")))
+    @test isempty(order)
+    @test_throws ErrorException DustyCult.leave_one_event_out_refits(obs, windows, fail)
+    outside = DustyCult.EventWindowSet([DustyCult.EventWindow("star", "empty", 3., 4.)])
+    all_rows = DustyCult.EventWindowSet([DustyCult.EventWindow("star", "all", 0., 2.)])
+    @test_throws ArgumentError DustyCult.fit_event_windows(obs, outside, fail)
+    @test_throws ArgumentError DustyCult.leave_one_event_out_refits(obs, all_rows, fail)
+    for option in (:skip, :resume_fits, :on_fit_complete, :continue_on_error)
+        @test_throws ArgumentError DustyCult.fit_event_windows(obs, windows, fail; option => true)
+    end
 end
 
 @testset "Integration" begin
