@@ -15,7 +15,8 @@ Load the package with `import DustyCult`. It exports no names, so use the
 Use a target-specific analysis script to read survey files, apply quality
 cuts, and save results. For a fit, create a `DustyCult.SceneFitSpec` with a
 model name, parameter priors, and a function that builds a
-`DustyCult.PhysicalScene`.
+`DustyCult.PhysicalScene`. To reconstruct an unknown screen along a supplied
+track, see [Shadow imaging](#shadow-imaging).
 
 Run the numerical regression checks with `julia --project=. test/runtests.jl`.
 
@@ -823,6 +824,138 @@ zero-point magnitudes can select `:magnitude_zero_point` and supply
 `m = -2.5log10(scale * raw_scene_flux / F0)`, so `scale * raw_scene_flux` and
 `F0` must have the same physical units. Use `censoring_uncertainties` to
 specify a positive error scale for limits without a reported error.
+
+## Shadow imaging
+
+Use this when you know the star and have a candidate track across its disk,
+but want to fit a map instead of prescribing a cloud or ring profile. Run
+`julia --project=. examples/shadow_imaging.jl` for a synthetic two-filter
+example. Add `--fit` to sample the joint posterior. The [example](examples/shadow_imaging.jl)
+generates the input with the full scene renderer and starts from a blank map.
+It repeats the single-band fit with a 10% slower and narrower screen to show
+how the inferred map depends on the assumed geometry.
+
+### From a screen to a design matrix
+
+Given a luminous `star` and a prepared `PhotometricDataset` called `dataset`,
+put the grid in a `SceneMedium` like any other projected field. Here the
+star has unit radius. The screen moves one stellar radius per time unit.
+
+```julia
+import DustyCult
+
+grid = DustyCult.PixelatedDensity(zeros(2, 3); x_extent=1.5, y_extent=0.85)
+material = DustyCult.PowerLawMaterial(extinction_reference=1.,
+    reference_wavelength=750., absorption_index=1.4)
+path = DustyCult.LinearMotion(position=(0., 0.32, 2.), velocity=(1., 0., 0.))
+screen = DustyCult.SceneMedium(:screen, grid, material; motion=path)
+settings = DustyCult.RenderSettings(source_grid_points=64, exposure_samples=3)
+scene = DustyCult.PhysicalScene((star,), (screen,); settings)
+design = DustyCult.shadow_design(scene, dataset, :screen)
+```
+
+Each entry of `grid.columns[iy, ix]` is a nonnegative line-of-sight dust
+column. The first row lies at negative local y. Columns increase toward
+positive x. The extents are half-widths. Each rectangular cell contains its
+lower edges and excludes its upper edges. The column vanishes outside the grid.
+The renderer uses these values. The design uses only the grid geometry and
+computes the light reaching the observer with the target transparent.
+
+Row `i` of `design.matrix` corresponds to observation `i`. Column `j` gives the
+flux that cell `vec(grid.columns)[j]` would block if opaque. The matrix uses
+the same stellar grid, limb darkening, variability, other foreground bodies
+and media, exposure averaging and filter weights as the renderer. For a
+wavelength-independent blocked fraction map `opacity` in [0, 1], the predicted
+linear flux is
+
+```julia
+linear_flux = design.baseline - design.matrix * vec(opacity)
+```
+
+Here `baseline` can vary with time. Magnitude rows give a flux ratio for
+baseline magnitudes or calibrated flux for zero-point magnitudes, before
+applying the logarithm. For physical dust columns,
+use `DustyCult.predict_shadow(design, columns)`. This applies
+`exp(-κ(λ) * column)` at every sampled wavelength, then combines the light
+and returns each measurement in its original units.
+
+### Single-band reconstruction with SART
+
+```julia
+image = DustyCult.sart(design; band="red", smoothness=0.01, maxiter=5000)
+image.opacity
+image.covered
+image.converged, image.iterations, image.max_change, image.chi2
+```
+
+This implementation of the simultaneous algebraic reconstruction technique
+uses the rectangular response directly. It follows the shadow imaging problem
+of [Sandford & Kipping (2019)](https://doi.org/10.3847/1538-3881/aaf565).
+Each iteration divides the residual by the row's total response, weights by
+inverse measurement variance, and averages corrections according to each
+cell's weighted coverage. Values are projected onto [0, 1]. A positive
+`smoothness` penalizes differences between horizontal and vertical neighbors
+with coverage. The default is zero. No reflection symmetry is imposed.
+
+SART needs flux detections in one filter. Omit `band` for single-band data.
+`image.predicted` and `image.residuals` follow `image.indices` in the original
+dataset. Cells with no coverage are flagged and stored as zero. A
+broadband reconstruction gives an effective blocked fraction. Where the dust
+law and stellar colors vary across the band, a single fraction per cell can
+only approximate the full wavelength integral. You can also call
+`DustyCult.sart(A, flux, errors; shape=(ny, nx), baseline=baseline)` with a
+custom response matrix. The default baseline for this form is unity.
+
+### One Bayesian column map across filters
+
+```julia
+fit = DustyCult.fit_shadow(design; median_column=0.2, log_std=1.,
+    correlation_length=0.6, n_chains=4, n_adapt=750, n_samples=1000)
+fit.column_intervals.median
+fit.column_intervals.lower, fit.column_intervals.upper
+fit.diagnostics
+draw = first(fit.predictive_draw_indices)
+prediction = DustyCult.predict_shadow(design, fit.column_maps[:, :, draw])
+
+# Can the upper cell trade dust with the lower one in the same grid column?
+using Statistics: cor
+cor(fit.column_maps[1, 1, :], fit.column_maps[2, 1, :])
+```
+
+This fits the original observations, including magnitudes and limits. No
+SART result is required. Set `median_column` in the units paired with your
+material opacity. The log columns have a Gaussian prior with natural-log
+standard deviation `log_std` and correlation
+`exp(-(|Δx| + |Δy|) / correlation_length)` in the grid's local coordinates.
+Zero correlation length gives independent cells. The length is in scene
+units. Both prior settings are fixed during sampling.
+
+`fit.column_maps[iy, ix, draw]` retains every draw in posterior table order.
+Intervals are marginal 16th, 50th and 84th percentiles. Inspect individual
+draws alongside the median. The same curve may admit very different maps.
+`fit.sensitive` flags pixels that can directly change the data. Other pixels
+can still be correlated with measured ones through the prior. Use
+`DustyCult.shadow_model(design; median_column=...)` for the underlying Turing model.
+
+### Interpretation and checks
+
+- A design holds the trajectory, material and scene fixed. Rebuild it when
+  changing them or the dataset. A faster, wider cloud can produce a similar
+  dip to a slower, narrower one. Try several plausible speeds, impact
+  parameters, resolutions and prior lengths before interpreting gaps.
+- For a central crossing of a radially symmetric star, reflecting the grid
+  across the track can leave every flux unchanged. Check correlations between
+  pixels in `fit.column_maps`. A correlation close to −1 means that adding
+  dust to one cell tends to require removing it from the other. Even well-mixed
+  chains and a close fit to the light curve can leave the shape ambiguous.
+- The matrix samples cell boundaries by source quadrature. Increase
+  `source_grid_points` and `exposure_samples` until predictions stabilize.
+  An even source grid avoids placing a central ray exactly on the dividing
+  line of two reflected rows. Hard cell boundaries make position gradients
+  unsuitable for fitting a moving grid with NUTS.
+- The cached calculation supports direct extinction. Disable single
+  scattering, thermal light from media and sublimation of the target screen.
+  The regular scene renderer can still use a pixel field with those effects.
 
 ## Explicit dip windows
 

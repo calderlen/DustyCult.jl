@@ -20,6 +20,7 @@ include("materials/grains.jl")
 include("materials/mie.jl")
 include("media/density_fields.jl")
 include("media/volume_density.jl")
+include("media/pixels.jl")
 include("dynamics/stability.jl")
 include("materials/irradiation.jl")
 include("materials/spectral_equilibrium.jl")
@@ -43,5 +44,9 @@ include("inference/comparison.jl")
 include("inference/windows.jl")
 include("inference/hierarchical.jl")
 include("inference/batch.jl")
+
+include("imaging/design.jl")
+include("imaging/sart.jl")
+include("imaging/bayesian.jl")
 
 end

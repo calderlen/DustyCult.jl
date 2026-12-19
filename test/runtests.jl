@@ -753,3 +753,4 @@ end
 include("volumes.jl")
 include("dust_physics.jl")
 include("grain_physics.jl")
+include("shadow_imaging.jl")
