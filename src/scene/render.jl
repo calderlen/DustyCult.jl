@@ -30,7 +30,7 @@ function _source_flux(source, t, wavelengths, weights, settings;
     grid = emitter_grid(emitter; n=settings.source_grid_points)
     foreground = scene !== nothing && (length(scene.bodies) > 1 || !isempty(scene.media))
     rule = foreground ? _volume_rule(settings.volume_samples) : nothing
-    if foreground && length(wavelengths) == 1
+    if foreground && weights !== nothing && length(wavelengths) == 1
         # Trace directly for a single wavelength, without materializing a cache.
         wavelength = first(wavelengths)
         optics = _optics(scene.media, wavelength, scattering_scale)
@@ -41,16 +41,27 @@ function _source_flux(source, t, wavelengths, weights, settings;
         return first(weights) * value
     end
     rays = foreground ? _source_rays(emitter, grid, t, scene, state, source_index, rule) : nothing
-    flux = zero(t + first(wavelengths))
-    for (wavelength, weight) in zip(wavelengths, weights)
+    _wavelength_integral(wavelengths, weights) do wavelength
         transmission = foreground ?
             _BandTransmission(rays, _optics(scene.media, wavelength, scattering_scale)) :
             ((x, y) -> one(wavelength))
-        monochromatic = _integrate_emitter(transmission, emitter, grid, wavelength, t, scene !== nothing)
-        flux += weight * monochromatic
+        _integrate_emitter(transmission, emitter, grid, wavelength, t, scene !== nothing)
+    end
+end
+
+# Keep the monochromatic samples for a spectrograph, or reduce directly for
+# a single passband. Both paths trace each emitter's geometry only once.
+_wavelength_integral(f, wavelengths, ::Nothing) = map(f, wavelengths)
+function _wavelength_integral(f, wavelengths, weights)
+    flux = zero(first(wavelengths))
+    for (wavelength, weight) in zip(wavelengths, weights)
+        flux += weight * f(wavelength)
     end
     flux
 end
+
+_empty_flux(t, wavelengths, weights) = zero(t + first(wavelengths))
+_empty_flux(t, wavelengths, ::Nothing) = zeros(typeof(t + first(wavelengths)), length(wavelengths))
 
 function _emitter_world_point(emitter, pose, local_x, local_y, t)
     offset_x, offset_y = if emitter_follows_body_position_angle(emitter)
@@ -93,7 +104,7 @@ material_thermal_monochromatic_flux(scene::PhysicalScene, t, wavelength; state=s
 function _thermal_flux(scene, t, wavelengths, weights, state)
     (; material_grid_points, material_emission_extent) = scene.settings
     grid = nothing
-    flux = zero(t + first(wavelengths))
+    flux = _empty_flux(t, wavelengths, weights)
     for (index, medium) in enumerate(scene.media)
         scale = medium_emission_scale(medium, t, state)
         (scale === nothing || iszero(scale)) && continue
@@ -116,7 +127,8 @@ function _thermal_flux(scene, t, wavelengths, weights, state)
             T
         end
         rays = _thermal_rays(scene, state, medium, pose, grid, physics)
-        for (wavelength, weight) in zip(wavelengths, weights)
+        flux += _wavelength_integral(wavelengths, weights) do wavelength
+            monochromatic = zero(t + wavelength)
             absorption = absorption_opacity(medium.material, wavelength)
             optics = _optics(scene.media, wavelength, 0)
             source_function = eq === nothing ? normalized_planck_radiance(
@@ -131,9 +143,10 @@ function _thermal_flux(scene, t, wavelengths, weights, state)
                 else
                     scale * _layer_emission(ray.layers,absorption,wavelength,eq,scene.settings)
                 end
-                flux += weight * emission * area_factor *
+                monochromatic += emission * area_factor *
                     grid.weights[pixel] * _through(ray.foreground, optics)
             end
+            monochromatic
         end
     end
     flux
@@ -150,7 +163,7 @@ scene_band_flux(scene::PhysicalScene, t, bandpass::Bandpass; state=scene_state(s
     _scene_flux(scene, t, bandpass.wavelengths, bandpass.weights, state)
 
 function _scene_flux(scene, t, wavelengths, weights, state)
-    flux = zero(t + first(wavelengths))
+    flux = _empty_flux(t, wavelengths, weights)
     for (source_index, source) in enumerate(scene.bodies)
         _scene_body_emits(source) || continue
         flux += _source_flux(source, t, wavelengths, weights, scene.settings;
@@ -160,6 +173,39 @@ function _scene_flux(scene, t, wavelengths, weights, state)
         flux += _thermal_flux(scene, t, wavelengths, weights, state)
     end
     flux
+end
+
+"""
+    scene_spectrum(scene, t, wavelengths; exposure_seconds=0, time_unit_seconds=86400)
+
+Return the emergent flux density at each wavelength (normally nm), including
+all luminous bodies and enabled dust emission. Average over the exposure
+before applying any instrumental response or continuum normalization.
+"""
+function scene_spectrum(scene::PhysicalScene, t, wavelengths::AbstractVector;
+    exposure_seconds=0.0, time_unit_seconds=86400.0)
+    _check_spectral_grid(t, wavelengths, exposure_seconds, time_unit_seconds)
+    _scene_spectrum(scene, t, wavelengths, exposure_seconds, time_unit_seconds)
+end
+
+function _check_spectral_grid(t, wavelengths, exposure, unit)
+    isfinite(t) || throw(ArgumentError("nonfinite spectral epoch"))
+    isfinite(exposure) && exposure >= 0 || throw(ArgumentError("invalid spectral exposure"))
+    isfinite(unit) && unit > 0 || throw(ArgumentError("invalid time unit"))
+    !isempty(wavelengths) && all(w -> isfinite(w) && w > 0, wavelengths) &&
+        all(i -> wavelengths[i-1] < wavelengths[i], 2:length(wavelengths)) ||
+        throw(ArgumentError("supply increasing, positive, finite spectral wavelengths"))
+end
+
+function _scene_spectrum(scene, t, wavelengths, exposure, unit)
+    n = iszero(exposure) ? 1 : scene.settings.exposure_samples
+    n == 1 && return _scene_flux(scene, t, wavelengths, nothing, scene_state(scene, t))
+    total = _empty_flux(t, wavelengths, nothing)
+    for i in 1:n
+        time = _exposure_midpoint(t, exposure / unit, i, n)
+        total += _scene_flux(scene, time, wavelengths, nothing, scene_state(scene, time))
+    end
+    total / n
 end
 
 """Intrinsic flux of all body emitters with occlusion, media, and variability disabled."""

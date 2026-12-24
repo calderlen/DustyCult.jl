@@ -131,7 +131,7 @@ function _pointwise_loglikelihood!(result, likelihood, modeled)
         "predict_observations must return one value per observation row",
     ))
     for (j, index) in enumerate(likelihood.valid_indices)
-        result[j] = _point_loglikelihood(likelihood.points[j], modeled[index])
+        result[j] = _likelihood_term(likelihood, modeled, j, index)
     end
 end
 

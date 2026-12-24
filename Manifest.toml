@@ -2,7 +2,7 @@
 
 julia_version = "1.12.6"
 manifest_format = "2.0"
-project_hash = "1e81e42cafa25512d25c77d74018ad349c0b9836"
+project_hash = "77ce16b5f4695f3dcb86b12b9b5f20b1f7b0ea4c"
 
 [[deps.ADTypes]]
 git-tree-sha1 = "bbc22a9a08a0ef6460041086d8a7b27940ed4ffd"
@@ -526,7 +526,7 @@ uuid = "f43a241f-c20a-4ad4-852c-f6b1247861c6"
 version = "1.7.0"
 
 [[deps.DustyCult]]
-deps = ["ADTypes", "DataFrames", "Distributions", "ForwardDiff", "Random", "Statistics", "Turing"]
+deps = ["ADTypes", "AstroLib", "DataFrames", "Distributions", "ForwardDiff", "LinearAlgebra", "MCMCDiagnosticTools", "PosteriorStats", "Random", "Statistics", "Turing"]
 path = "."
 uuid = "984469cd-a598-4a35-858b-ba79d1427df8"
 version = "0.4.0"

@@ -68,7 +68,7 @@ function _transform_settings(transform, lower, upper, offset, scale)
 end
 
 """
-A complete continuous-parameter specification for a photometric scene.
+A complete continuous-parameter specification for a physical scene.
 
 `build_scene` must accept either `(physical_parameters)` or
 `(physical_parameters, observations)`. Physical parameters are supplied as a

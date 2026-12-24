@@ -1,8 +1,9 @@
 # DustyCult
 
 DustyCult is a personal Julia research package for modeling occultations and
-intrinsic variability in multi-band light curves. It takes prepared photometry
-and supports forward modeling, Bayesian inference, and model comparison.
+intrinsic variability in light curves and [time-resolved spectra](#time-resolved-spectra).
+It takes prepared measurements and supports forward modeling, Bayesian
+inference, and model comparison.
 
 Open [the interactive examples](examples/dust_models.html) in a browser to
 explore 2D screens, rotate 3D volumes, or follow dust heating through a binary
@@ -638,6 +639,13 @@ ld = DustyCult.QuadraticLimbDarkening(u1=0.3, u2=0.2)
 params = DustyCult.StarParams(R=1.0, limb_darkening=ld)
 ```
 
+For a spherical star and a smooth screen, use
+`DustyCult.StellarPhotosphere(params; quadrature=:polar)`. With
+`source_grid_points=n`, this gives `n` Gauss–Legendre nodes in `mu` and
+`2n` equally spaced azimuths. The default remains a Cartesian grid.
+Check convergence of the total log likelihood as well as individual fluxes,
+especially for sharp boundaries or many correlated measurements.
+
 For a wavelength-dependent profile, supply specific intensities from a
 stellar atmosphere. Each row corresponds to a wavelength in the same units
 as the bandpasses. Columns run from the limb (`mu=0`) to the center
@@ -797,6 +805,9 @@ Supply a response curve for each band as two equal-length arrays. Pass
 strictly increasing wavelengths in nanometers and their corresponding
 nonnegative throughputs. Use `response_mode=:energy` (the default) for
 energy responses or `:photon` for photon-counting responses.
+The default integrates point samples with trapezoids. For flux densities
+averaged over wavelength bins, supply `bin_widths` in nm. This preserves
+the integration widths where adjacent bins have very different sizes.
 
 For multiple bands, match the labels on the measurements to your curves.
 
@@ -832,6 +843,64 @@ zero-point magnitudes can select `:magnitude_zero_point` and supply
 `m = -2.5log10(scale * raw_scene_flux / F0)`, so `scale * raw_scene_flux` and
 `F0` must have the same physical units. Use `censoring_uncertainties` to
 specify a positive error scale for limits without a reported error.
+
+## Time-resolved spectra
+
+`DustyCult.scene_spectrum(scene, t, wavelengths)` returns the emergent flux
+density in input wavelength order. It uses the same rays, stellar intensities,
+foreground attenuation and optional scattered and thermal light as photometry.
+At one time it computes geometry once per emitter for the wavelength grid.
+With `exposure_seconds` and `time_unit_seconds` it averages the scene spectrum
+over the exposure before applying any instrument response. For a bandpass
+`b`, the dot product of `b.weights` and the spectrum on `b.wavelengths`
+reproduces `scene_band_flux`.
+
+Give each observation a unique ID and the wavelengths needed by its response
+in nm. A matrix row already includes its quadrature and throughput weights.
+It may have signed entries and DustyCult applies it as supplied. A callable
+can also implement a nonlinear calibration or normalization. For example,
+the following two illustrative visits use the same three model wavelengths.
+
+```julia
+import DustyCult as D
+wave = [500., 501., 502.]
+response = [0.8 0.2 0.; 0. 0.3 0.7]
+flux_visit = D.SpectralVisit("blue/001", 0.1, wave, response, [1.2, 1.1];
+    covariance=[0.04 0.01; 0.01 0.03])
+normalized = D.SpectralVisit("line/002", 0.2, wave,
+    f -> [2f[2] / (f[1]+f[3])], [0.96]; uncertainty=[0.03])
+data = D.JointDataset(nothing, [flux_visit, normalized])
+```
+
+Replace `nothing` with a `PhotometricDataset` to fit both kinds of measurements
+together. All visits use the same time system and the photometric time unit
+(default days). Use `predict_observations(scene, data)`, `fit_scene(data, spec)`
+and the regular posterior helpers. The likelihood sums across visits and
+photometric measurements. Each visit accepts exactly one of
+`uncertainty` (standard deviations), `covariance` (positive definite, factored
+once) or `loglikelihood = (observed, predicted) -> ...` returning a scalar
+log density, including its normalization. For smooth models keep responses
+and log densities compatible with ForwardDiff.
+
+If a response is physically undefined for a proposal, such as normalization
+at zero continuum flux, throw `D.UndefinedSpectrum("zero continuum")` in
+that response. The sampler rejects the proposal. Direct prediction reports
+the error. Response channels must be finite, and log densities must return
+a real scalar that is finite or `-Inf`.
+
+Predictions and `scene_observed(data)` are flat, with photometric rows first.
+Use `prediction[data.spectral_ranges[i]]` for the channels of `data.visits[i]`.
+`length(data)`, `scene_times(data)`, time windows, group labels and pointwise
+log likelihoods count one unit per photometric measurement and one per
+complete spectrum. This keeps correlated channels together in cross-validation.
+Use the same group label for instruments you want to hold out together.
+
+Supply the instrument model in the target analysis. The default photosphere
+does not Doppler shift individual surface elements. Apply the appropriate
+velocity shift, resolution, continuum treatment and channel mask to the
+model before comparing it with measurements. A normalized spectrum alone
+cannot constrain a wavelength-independent loss of light. Avoid counting a
+spectrum and synthetic photometry derived from it as independent data.
 
 ## Shadow imaging
 

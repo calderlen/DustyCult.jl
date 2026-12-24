@@ -6,8 +6,11 @@ import Turing
 _fit_windows(::SceneFitSpec) = nothing
 
 function _prepare_prediction(observations, spec)
-    if observations isa PhotometricDataset && spec.predictor === _default_scene_predictor
+    spec.predictor === _default_scene_predictor || return nothing
+    if observations isa PhotometricDataset
         return _prepare_photometry(observations, _fit_windows(spec))
+    elseif observations isa JointDataset
+        return _prepare_joint(observations, _fit_windows(spec))
     end
     nothing
 end
@@ -40,7 +43,12 @@ end
 
 function _scene_score(spec, scene, observations, inputs)
     _gravity_allowed(scene) || return -Inf
-    modeled = _predict_scene(spec, scene, observations, inputs.photometry)
+    modeled = try
+        _predict_scene(spec, scene, observations, inputs.photometry)
+    catch err
+        err isa UndefinedSpectrum || rethrow()
+        return -Inf
+    end
     _scene_total_loglikelihood(inputs.likelihood, modeled)
 end
 
@@ -78,13 +86,16 @@ _point_loglikelihood(point, modeled) = _scene_point_loglikelihood(
     point.kind, modeled, point.observed, point.error, point.lower, point.upper,
 )
 
+_likelihood_term(likelihood, modeled, j, index) =
+    _point_loglikelihood(likelihood.points[j], modeled[index])
+
 function _scene_total_loglikelihood(likelihood, modeled)
     length(modeled) == likelihood.n_rows || throw(ArgumentError(
         "predict_observations must return one value per observation row",
     ))
     total = 0.0
-    for (index, point) in zip(likelihood.valid_indices, likelihood.points)
-        total += _point_loglikelihood(point, modeled[index])
+    for (j, index) in enumerate(likelihood.valid_indices)
+        total += _likelihood_term(likelihood, modeled, j, index)
     end
     total
 end

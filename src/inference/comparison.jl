@@ -250,7 +250,7 @@ The returned array has dimensions (draw, chain, group).
 """
 function scene_grouped_loglikelihoods(fit, groups)
     group_values = collect(groups)
-    valid_groups = if length(group_values) == length(scene_observed(fit.observations))
+    valid_groups = if length(group_values) == length(scene_times(fit.observations))
         group_values[fit.valid_indices]
     elseif length(group_values) == length(fit.valid_indices)
         group_values

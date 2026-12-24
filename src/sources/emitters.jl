@@ -40,13 +40,18 @@ struct StellarPhotosphere{P<:StarParams,S<:AbstractSourceSpectrum,V<:AbstractVar
     star::P
     spectrum::S
     variability::V
+    quadrature::Symbol
 
     function StellarPhotosphere(
         star::P,
         spectrum::S,
         variability::V,
+        quadrature::Symbol=:cartesian,
     ) where {P<:StarParams,S<:AbstractSourceSpectrum,V<:AbstractVariability}
         gravity_darkening = star.gravity_darkening
+        quadrature in (:cartesian, :polar) || throw(ArgumentError("unknown stellar quadrature"))
+        quadrature === :polar && gravity_darkening !== nothing &&
+            throw(ArgumentError("polar quadrature requires a spherical photosphere"))
         if gravity_darkening !== nothing && spectrum isa BlackbodySourceSpectrum
             spectrum.wavelength_unit_m ≈ gravity_darkening.wavelength_unit_m || throw(ArgumentError(
                 "stellar spectrum and gravity darkening must use the same wavelength unit",
@@ -61,12 +66,30 @@ struct StellarPhotosphere{P<:StarParams,S<:AbstractSourceSpectrum,V<:AbstractVar
                     "stellar thermal-spectrum temperature must match gravity-darkening polar_temperature",
                 ))
         end
-        new{P,S,V}(star, spectrum, variability)
+        new{P,S,V}(star, spectrum, variability, quadrature)
     end
 end
 
-StellarPhotosphere(star; spectrum=GraySourceSpectrum(), variability=NoVariability()) =
-    StellarPhotosphere(star, spectrum, variability)
+StellarPhotosphere(star; spectrum=GraySourceSpectrum(), variability=NoVariability(),
+                   quadrature=:cartesian) =
+    StellarPhotosphere(star, spectrum, variability, quadrature)
+
+# Integrate the circular limb exactly in the projected area element
+# R² μ dμ dφ. Use Gauss–Legendre in μ and a periodic rule in azimuth.
+function emitter_grid(e::StellarPhotosphere; n::Integer=_default_grid_size(e),
+                      n_x::Integer=n, n_y::Integer=n)
+    e.quadrature === :cartesian && return image_plane_grid(e.star.R; n_x, n_y)
+    n_x >= 2 && n_y >= 2 || throw(ArgumentError("stellar grid sizes must be at least two"))
+    rule = _legendre_rule(n_x)
+    radius = e.star.R
+    mu = [(x + 1)/2 for (x, _) in rule]
+    r = radius .* sqrt.(1 .- mu.^2)
+    angle = ((1:2n_y) .- 0.5) ./ n_y
+    x = cospi.(angle) .* transpose(r)
+    y = sinpi.(angle) .* transpose(r)
+    weights = [π * radius^2 * mu[i] * rule[i][2] / (2n_y) for _ in angle, i in 1:n_x]
+    EmitterGrid(x, y, weights)
+end
 
 source_spectrum(emitter::StellarPhotosphere) = emitter.spectrum
 emitter_variability(emitter::StellarPhotosphere) = emitter.variability
